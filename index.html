@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ScreenRoom</title>
-<!-- ScreenRoom 1.0.0 standalone: open in any modern browser to host or join. PeerJS loads from CDN; everything else is in this file. -->
+<!-- ScreenRoom 1.1.1 standalone: open in any modern browser to host or join. PeerJS loads from CDN; everything else is in this file. -->
 <style>
 *{box-sizing:border-box}
 :root{--radius:14px;--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -123,6 +123,42 @@ table.dash th{color:var(--muted);font-weight:600}
 .brand #landingThemeBtn{margin-left:0}
 .pause-ahead{margin:10px 0 2px;font-size:16px;font-weight:650;color:var(--accent)}
 
+#historyCard{margin-top:18px}
+.history-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.history-head h2{margin:0;font-size:17px}
+.history-row{display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
+.history-row:last-child{border-bottom:0}
+.history-main{flex:1;min-width:0}
+.history-name{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.history-meta{color:var(--muted);font-size:12.5px;margin-top:2px}
+.history-row .ghost-btn,.history-row .primary{flex:none}
+.history-rename{flex:1}
+.member .make-host{background:none;border:0;padding:0 0 0 6px;font-size:12px}
+.member .make-host:hover{transform:scale(1.15)}
+
+#multiGrid{position:absolute;inset:0;display:grid;gap:8px;padding:8px;background:var(--stage)}
+#multiGrid[hidden]{display:none}
+#multiGrid.cols1{grid-template-columns:1fr}#multiGrid.cols2{grid-template-columns:1fr 1fr}
+#multiGrid.cols3,#multiGrid.cols4,#multiGrid.cols5{grid-template-columns:1fr 1fr}
+#multiGrid.pinned{grid-template-columns:1fr;grid-template-rows:1fr auto}
+#multiGrid.pinned .tile:not(.focused){display:inline-flex;width:180px;height:104px}
+#multiGrid.pinned .tile.focused{grid-row:1}
+.tile{position:relative;background:#000;border:1px solid var(--border);border-radius:10px;overflow:hidden;min-height:0;cursor:pointer}
+.tile.focused{border-color:var(--accent)}
+.tile video{width:100%;height:100%;object-fit:contain;display:block}
+.tile-bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;align-items:center;padding:5px 8px;background:linear-gradient(transparent,rgba(0,0,0,.72));color:#eee;font-size:12px}
+.tile-bar .tname{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile-bar input[type=range]{width:64px}
+.tile-bar button{background:rgba(255,255,255,.14);color:#eee;border:0;border-radius:6px;padding:2px 7px}
+#bandwidthWarn{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:6;background:rgba(0,0,0,.72);color:#ffd97a;border:1px solid #ffd97a;border-radius:999px;padding:5px 12px;font-size:12.5px;max-width:92%;text-align:center}
+#bandwidthWarn[hidden]{display:none}
+
+.tile-bar{flex-wrap:wrap}
+.tile-bar .tmute{font-size:17px;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.2)}
+.tile-bar .tquality{width:auto;padding:3px 5px;font-size:11.5px;border-radius:6px;background:rgba(0,0,0,.55);color:#eee;border:1px solid rgba(255,255,255,.3)}
+.tile-bar .tstats{font-size:11px;color:#ffd97a;white-space:nowrap}
+.tile.paused-receiving video{filter:grayscale(.7) brightness(.55)}
+
 </style>
 </head>
 <body>
@@ -147,9 +183,13 @@ table.dash th{color:var(--muted);font-weight:600}
           <span class="row"><input id="createCode" maxlength="12" autocomplete="off" spellcheck="false">
           <button type="button" id="regenCode" class="ghost-btn" data-i18n-title="newCode" title="New code">↻</button></span>
         </label>
+        <label><span data-i18n="roomName">Room name</span> <span class="hint" data-i18n="optional">(optional)</span>
+          <input id="createRoomName" maxlength="40" autocomplete="off" data-i18n-ph="roomNamePh" placeholder="e.g. Friday movie night">
+        </label>
         <label><span data-i18n="password">Password</span> <span class="hint" data-i18n="optional">(optional)</span>
           <input id="createPassword" type="password" maxlength="64" autocomplete="new-password" data-i18n-ph="noPassword" placeholder="No password">
         </label>
+        <label class="check"><input type="checkbox" id="createHostless"> <span data-i18n="hostlessMode">Hostless mode — everyone can share at once, no fixed host</span></label>
         <button class="primary" type="submit" data-i18n="createRoomBtn">Create room</button>
         <p class="hint" id="hostHint"></p>
       </form>
@@ -165,6 +205,11 @@ table.dash th{color:var(--muted);font-weight:600}
         <p class="hint" data-i18n="joinHint">Viewers just need a browser — no install, no account, no voice chat.</p>
       </form>
     </div>
+    <section id="historyCard" class="card" hidden>
+      <div class="history-head"><h2 data-i18n="recentRooms">Recent rooms</h2>
+      <button type="button" id="clearHistory" class="ghost-btn small" data-i18n="clearHistory">Clear history</button></div>
+      <div id="historyList"></div>
+    </section>
     <p id="landingError" class="error" role="alert"></p>
     <footer class="hint center" data-i18n="footer">Peer-to-peer via PeerJS cloud signaling + public STUN. The sharer's upload is shared across viewers.</footer>
   </section>
@@ -173,7 +218,8 @@ table.dash th{color:var(--muted);font-weight:600}
   <section id="room" hidden>
     <header id="roomBar">
       <div class="room-id">
-        <strong>ScreenRoom</strong>
+        <strong id="roomTitle">ScreenRoom</strong>
+        <button id="renameRoomBtn" class="chip" data-i18n-title="renameRoomTitle" title="Rename room">✎</button>
         <button id="copyCode" class="chip" data-i18n-title="copyInviteTitle" title="Copy room code / invite link"></button>
         <span id="roleBadge" class="chip subtle"></span>
         <span id="sharerBadge" class="chip subtle"></span>
@@ -184,7 +230,9 @@ table.dash th{color:var(--muted);font-weight:600}
         <button id="stopShareBtn" class="danger small" hidden data-i18n="stopSharing">Stop sharing</button>
         <button id="pauseBtn" class="ghost-btn" title="Pause for everyone (Video mode)">⏸ Pause</button>
         <button id="qualityBtn" class="ghost-btn" data-i18n="quality" data-i18n-title="quality" title="Quality">Quality</button>
+        <button id="requestHostBtn" class="ghost-btn" data-i18n="requestHost" hidden>Request host</button>
         <button id="dashboardBtn" class="ghost-btn" data-i18n="dashboard" data-i18n-title="hostDashboard" title="Host dashboard" hidden>Dashboard</button>
+        <button id="muteAllBtn" class="ghost-btn" data-i18n="muteAll" hidden>🔇 Mute all</button>
         <button id="chatToggleBtn" class="ghost-btn" data-i18n="chat" data-i18n-title="chat" title="Chat">Chat</button>
         <button id="settingsBtn" class="ghost-btn" data-i18n-title="settings" title="Settings">⚙</button>
         <button id="leaveBtn" class="ghost-btn danger-text" data-i18n="leave">Leave</button>
@@ -195,6 +243,8 @@ table.dash th{color:var(--muted);font-weight:600}
       <div id="stageWrap">
         <div id="stage">
           <video id="stageVideo" autoplay playsinline></video>
+          <div id="multiGrid" hidden></div>
+          <div id="bandwidthWarn" hidden></div>
           <canvas id="freezeCanvas" hidden></canvas>
           <div id="stageEmpty">
             <div class="empty-icon">🍿</div>
@@ -291,6 +341,10 @@ table.dash th{color:var(--muted);font-weight:600}
           <label><span data-i18n="language">Language</span> <select id="langSelect"><option value="en">English</option><option value="zh-HK">繁體中文（香港）</option></select></label>
           <label><span data-i18n="theme">Theme</span> <select id="themeSelect"></select></label>
           <div id="themeSwatches"></div>
+          <label class="check"><input type="checkbox" id="pillCheck"> <span data-i18n="sharingPill">Floating “sharing” reminder pill (desktop app)</span></label>
+          <label class="check"><input type="checkbox" id="focusLowCheck"> <span data-i18n="focusLow">Focus mode: non-focused streams drop to low quality</span></label>
+          <label class="check"><input type="checkbox" id="flashCheck"> <span data-i18n="joinFlash">Flash taskbar/title when someone joins or leaves</span></label>
+          <label class="check"><input type="checkbox" id="pauseChimeCheck"> <span data-i18n="pauseChime">Soft chime when a viewer pauses (alerts you outside the ScreenRoom window)</span></label>
           <p class="hint" data-i18n="settingsSaved">Theme, language and quality settings are saved on this device.</p>
         </section>
 
@@ -432,7 +486,8 @@ table.dash th{color:var(--muted);font-weight:600}
     ['slate', 'Slate Mono', '#1d2227'],
   ];
   var DEFAULTS = { theme: 'cinema', name: '', auto: true, bitrateMbps: 20, resCap: 0,
-    fpsCap: 60, codec: 'auto', hint: 'detail', audioKbps: 256, audioOn: true, volume: 100, lang: 'en' };
+    fpsCap: 60, codec: 'auto', hint: 'detail', audioKbps: 256, audioOn: true, volume: 100, lang: 'en',
+    pill: true, flash: true, focusLow: true, pauseChime: true };
   var settings = Object.assign({}, DEFAULTS);
   try { Object.assign(settings, JSON.parse(localStorage.getItem('screenroom-settings-v1') || '{}')); } catch (e) {}
   function saveSettings() {
@@ -447,6 +502,25 @@ table.dash th{color:var(--muted);font-weight:600}
     { urls: 'stun:stun.cloudflare.com:3478' },
   ] };
   var MAX_VIEWERS = 4;
+  /* Per-stream receiver quality presets. bps = sender cap, h = target
+     height for scaleResolutionDownBy, fps = maxFramerate. */
+  var QUALITY_PRESETS = [
+    { key: 'auto', labelKey: 'qualityAuto' },
+    { key: 'source', labelKey: 'qualitySource', bps: 50000000, h: 0, fps: 60 },
+    { key: '1440p60', label: '1440p60 ~25 Mbps', bps: 25000000, h: 1440, fps: 60 },
+    { key: '1080p60', label: '1080p60 ~16 Mbps', bps: 16000000, h: 1080, fps: 60 },
+    { key: '1080p30', label: '1080p30 ~10 Mbps', bps: 10000000, h: 1080, fps: 30 },
+    { key: '720p60', label: '720p60 ~8 Mbps', bps: 8000000, h: 720, fps: 60 },
+    { key: '720p30', label: '720p30 ~5 Mbps', bps: 5000000, h: 720, fps: 30 },
+    { key: '480p30', label: '480p30 ~2.5 Mbps', bps: 2500000, h: 480, fps: 30 },
+    { key: '360p30', label: '360p30 ~1 Mbps', bps: 1000000, h: 360, fps: 30 },
+    { key: 'audio', labelKey: 'qualityAudio', bps: 300000, h: 0, fps: 0 },
+    { key: 'off', labelKey: 'qualityOff', bps: 0, h: 0, fps: 0 },
+  ];
+  function presetByKey(key) {
+    return QUALITY_PRESETS.find(function (x) { return x.key === key; }) || QUALITY_PRESETS[0];
+  }
+  function presetLabel(pr) { return pr.labelKey ? tr(pr.labelKey) : pr.label; }
 
   // ---------- i18n: English (default) / Traditional Chinese (HK) ----------
   var STR = {
@@ -549,6 +623,48 @@ table.dash th{color:var(--muted);font-weight:600}
       colJitter: 'Jitter', colDropped: 'Dropped / stutter', colReceiving: 'Receiving',
       droppedFreezes: '{d} dropped · {f} freezes', droppedOnly: '{d} dropped',
       leftRoom: 'Left the room.', videoBadge: '🎬 Video', gameBadge: '🎮 Game',
+      roomName: 'Room name', roomNamePh: 'e.g. Friday movie night',
+      recentRooms: 'Recent rooms', clearHistory: 'Clear history',
+      rejoin: 'Rejoin', rehost: 'Re-host', rename: 'Rename', save: 'Save', cancel: 'Cancel',
+      deleteHistory: 'Remove from history', lastHosted: 'hosted', lastJoined: 'joined',
+      historyMeta: '{role} · {when}', justNow: 'just now', minsAgo: '{n}m ago',
+      hoursAgo: '{n}h ago', daysAgo: '{n}d ago',
+      renameRoomTitle: 'Rename room', roomRenamed: 'Room renamed to “{name}”.',
+      sharingPill: 'Floating “sharing” reminder pill (desktop app)',
+      joinFlash: 'Flash taskbar/title when someone joins or leaves',
+      sharingTitle: '🔴 Sharing · ScreenRoom',
+      requestHost: 'Request host', makeHostTitle: 'Make {name} the host',
+      hostRequested: '{name} asked to become host — tap 👑 on their chip to approve.',
+      hostRequestSent: 'Host request sent.',
+      transferringHost: 'Transferring host to {name}… brief reconnect blip.',
+      becomingHost: 'You are becoming host… brief reconnect blip.',
+      hostMigrating: 'Host is moving to {name} — reconnecting, room code stays {code}…',
+      youAreHost: 'You are now the host.',
+      hostNow: '{name} is now the host.',
+      reconnecting: 'Connection dropped — reconnecting (room stays open)…',
+      reconnected: 'Reconnected.',
+      roomClosedByHost: 'The host closed the room.',
+      pillSharing: '🔴 Sharing · {n} viewer(s)', pillStop: 'Stop',
+      hostlessMode: 'Hostless mode — everyone can share at once, no fixed host',
+      hostlessBadge: 'Hostless', pinStream: 'Pin / focus', unpinStream: 'Unpin',
+      muteStream: 'Mute', unmuteStream: 'Unmute', streamVolume: 'Volume',
+      bandwidthWarn: '⚠ {n} screens sharing — each sharer uploads to every member; lower bitrate if it stutters.',
+      coordinatorMoved: 'Room coordination moved automatically — room stays open.',
+      shareStarted: '{name} started sharing.', shareStoppedName: '{name} stopped sharing.',
+      focusedStream: 'Focused: {name}',
+      muteAll: '🔇 Mute all', unmuteAll: '🔊 Unmute all',
+      focusLow: 'Focus mode: non-focused streams drop to low quality',
+      qualityAuto: 'Auto', qualitySource: 'Source (original, up to 50 Mbps)',
+      qualityAudio: 'Audio only ~0.3 Mbps', qualityOff: 'Off',
+      pauseReceiving: 'Pause receiving (saves bandwidth)',
+      resumeReceiving: 'Resume receiving',
+      streamStats: '{rate} · {res}@{fps}',
+      secondShareWarn: '⚠ Second screen sharing — upload multiplies. Per-stream quality is on each tile.',
+      pauseChime: 'Soft chime when a viewer pauses (alerts you outside the ScreenRoom window)',
+      pillPaused: '⏸ Paused by {name} — go back ~{sec}s',
+      pillResume: '▶ Resume', pillDismiss: 'Dismiss',
+      pauseNotifyTitle: '⏸ ScreenRoom paused',
+      pauseNotifyBody: '{name} paused — go back ~{sec}s and pause your source.',
     },
     'zh-HK': {
       tagline: '一齊睇片。一個畫面，最多 4 位朋友，任何人都可以接手分享。',
@@ -649,6 +765,48 @@ table.dash th{color:var(--muted);font-weight:600}
       colJitter: '抖動', colDropped: '掉幀 / 卡頓', colReceiving: '接收中',
       droppedFreezes: '{d} 掉幀 · {f} 次凍結', droppedOnly: '{d} 掉幀',
       leftRoom: '已離開房間。', videoBadge: '🎬 影片', gameBadge: '🎮 遊戲',
+      roomName: '房間名稱', roomNamePh: '例如：星期五電影夜',
+      recentRooms: '最近房間', clearHistory: '清除記錄',
+      rejoin: '重新加入', rehost: '重新主持', rename: '重新命名', save: '儲存', cancel: '取消',
+      deleteHistory: '從記錄移除', lastHosted: '主持', lastJoined: '加入',
+      historyMeta: '{role} · {when}', justNow: '剛剛', minsAgo: '{n} 分鐘前',
+      hoursAgo: '{n} 小時前', daysAgo: '{n} 日前',
+      renameRoomTitle: '重新命名房間', roomRenamed: '房間已重新命名為「{name}」。',
+      sharingPill: '浮動「分享中」提示小窗（桌面應用程式）',
+      joinFlash: '有人加入或離開時閃爍工作列/標題',
+      sharingTitle: '🔴 分享中 · ScreenRoom',
+      requestHost: '請求成為房主', makeHostTitle: '讓 {name} 成為房主',
+      hostRequested: '{name} 請求成為房主 — 按其標籤上的 👑 批准。',
+      hostRequestSent: '已傳送房主請求。',
+      transferringHost: '正在將房主轉交給 {name}… 連接會短暫中斷。',
+      becomingHost: '你即將成為房主… 連接會短暫中斷。',
+      hostMigrating: '房主正在轉交給 {name} — 重新連接中，房間代碼維持 {code}…',
+      youAreHost: '你現在是房主。',
+      hostNow: '{name} 現在是房主。',
+      reconnecting: '連接中斷 — 重新連接中（房間保持開啟）…',
+      reconnected: '已重新連接。',
+      roomClosedByHost: '房主已關閉房間。',
+      pillSharing: '🔴 分享中 · {n} 位觀眾', pillStop: '停止',
+      hostlessMode: '無房主模式 — 所有人可同時分享，無固定房主',
+      hostlessBadge: '無房主', pinStream: '釘選 / 聚焦', unpinStream: '取消釘選',
+      muteStream: '靜音', unmuteStream: '取消靜音', streamVolume: '音量',
+      bandwidthWarn: '⚠ {n} 個畫面分享中 — 每位分享者都要上載給所有成員；如卡頓請降低碼率。',
+      coordinatorMoved: '房間協調已自動轉移 — 房間保持開啟。',
+      shareStarted: '{name} 開始分享。', shareStoppedName: '{name} 停止分享。',
+      focusedStream: '聚焦：{name}',
+      muteAll: '🔇 全部靜音', unmuteAll: '🔊 取消全部靜音',
+      focusLow: '聚焦模式：非聚焦串流降至低畫質',
+      qualityAuto: '自動', qualitySource: '來源（原始，最高 50 Mbps）',
+      qualityAudio: '只聽音訊 ~0.3 Mbps', qualityOff: '關閉',
+      pauseReceiving: '暫停接收（節省頻寬）',
+      resumeReceiving: '恢復接收',
+      streamStats: '{rate} · {res}@{fps}',
+      secondShareWarn: '⚠ 第二個畫面分享中 — 上載倍增。每個畫面可在其方格調整畫質。',
+      pauseChime: '觀眾暫停時播放輕柔提示音（在 ScreenRoom 視窗外提醒你）',
+      pillPaused: '⏸ 由 {name} 暫停 — 請倒回約 {sec} 秒',
+      pillResume: '▶ 繼續', pillDismiss: '忽略',
+      pauseNotifyTitle: '⏸ ScreenRoom 已暫停',
+      pauseNotifyBody: '{name} 已暫停 — 請倒回約 {sec} 秒並暫停你的來源。',
     },
   };
   var THEME_NAMES_ZH = { cinema: '影院深色', honey: '蜜糖牛油', midnight: '午夜藍',
@@ -689,9 +847,11 @@ table.dash th{color:var(--muted);font-weight:600}
     syncQualityLabels();
     if (typeof S !== 'undefined' && S.joined) {
       $('copyCode').textContent = tr('roomChip', { code: S.code });
-      $('roleBadge').textContent = tr(S.isHost ? 'host' : 'viewer');
+      $('roleBadge').textContent = S.mode === 'hostless' ? tr('hostlessBadge') : tr(S.isHost ? 'host' : 'viewer');
+      renderRoomTitle();
       renderRoomState(); renderDashboard();
     }
+    if (typeof S !== 'undefined') renderHistory();
   }
   function setLang(lang) {
     settings.lang = lang === 'zh-HK' ? 'zh-HK' : 'en';
@@ -725,7 +885,31 @@ table.dash th{color:var(--muted);font-weight:600}
              sourceConfirmed: false, confirmedGoBackSec: 0 },
     pauseVotes: new Set(),       // host only: peerIds voting to unpause
     pauseTick: null,
+    // v1.1: room name / history / reconnect / host swap / hostless
+    roomName: '', customRoomName: '', clientId: '', mode: 'classic',
+    sharers: new Map(),          // hostless: peerId -> name (all current sharers)
+    incomingCalls: new Map(),    // peerId -> MediaConnection
+    streams: new Map(),          // peerId -> MediaStream (incl. mine)
+    streamVol: new Map(),        // peerId -> 0..100
+    pinnedId: '', pendingShare: false,
+    migrating: false, reconnecting: false, hostClosed: false, kicked: false,
+    reconnectTimer: null, reconnectDelay: 1500, connecting: false,
+    pendingHostState: null, sharerClientId: '', electionTimer: null,
+    relayReports: null, statsRelayAt: 0, expectedSharerClientIds: [],
+    streamQuality: new Map(),   // sharer peerId -> preset key (my receiving choice)
+    streamPaused: new Set(),    // sharer peerIds I paused receiving
+    peerQualityReq: new Map(),  // receiver peerId -> preset key (when I share)
+    autoBpsByPeer: new Map(),   // receiver peerId -> auto bitrate (per-viewer)
+    inStats: new Map(),         // sharer peerId -> {bps,width,height,fps}
+    lastInByPeer: new Map(), allMuted: false,
   };
+  try {
+    S.clientId = localStorage.getItem('screenroom-client-id') || '';
+    if (!S.clientId) {
+      S.clientId = 'c' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      localStorage.setItem('screenroom-client-id', S.clientId);
+    }
+  } catch (e) { S.clientId = 'c' + Math.random().toString(36).slice(2, 10); }
 
   function toast(msg) {
     var t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -753,6 +937,238 @@ table.dash th{color:var(--muted);font-weight:600}
     $('reactionLayer').appendChild(el);
     setTimeout(function () { el.remove(); }, 2700);
   }
+
+
+  // ---------- room history (per device) ----------
+  function loadHistory() {
+    try { return JSON.parse(localStorage.getItem('screenroom-history-v1') || '[]'); }
+    catch (e) { return []; }
+  }
+  function saveHistory(list) {
+    try { localStorage.setItem('screenroom-history-v1', JSON.stringify(list.slice(0, 20))); } catch (e) {}
+  }
+  function recordHistory(role) {
+    if (!S.code) return;
+    var list = loadHistory().filter(function (h) { return h.code !== S.code; });
+    var prev = loadHistory().find(function (h) { return h.code === S.code; });
+    list.unshift({ code: S.code, name: S.roomName || (prev && prev.name) || '',
+      customName: S.customRoomName || (prev && prev.customName) || '',
+      role: role, mode: S.mode, lastAt: Date.now() });
+    saveHistory(list);
+  }
+  function fmtAgo(ts) {
+    var sec = Math.max(0, (Date.now() - ts) / 1000);
+    if (sec < 90) return tr('justNow');
+    if (sec < 3600) return tr('minsAgo', { n: Math.round(sec / 60) });
+    if (sec < 86400) return tr('hoursAgo', { n: Math.round(sec / 3600) });
+    return tr('daysAgo', { n: Math.round(sec / 86400) });
+  }
+  function renderHistory() {
+    var list = loadHistory();
+    $('historyCard').hidden = !list.length;
+    var wrap = $('historyList'); wrap.innerHTML = '';
+    list.forEach(function (h) {
+      var row = document.createElement('div'); row.className = 'history-row';
+      var main = document.createElement('div'); main.className = 'history-main';
+      var nm = document.createElement('div'); nm.className = 'history-name';
+      nm.textContent = h.customName || h.name || ('Room ' + h.code);
+      var meta = document.createElement('div'); meta.className = 'history-meta';
+      meta.textContent = h.code + ' · ' + tr('historyMeta', {
+        role: tr(h.role === 'host' ? 'lastHosted' : 'lastJoined'), when: fmtAgo(h.lastAt) }) +
+        (h.mode === 'hostless' ? ' · ' + tr('hostlessBadge') : '');
+      main.appendChild(nm); main.appendChild(meta); row.appendChild(main);
+      var go = document.createElement('button'); go.className = 'primary small';
+      go.textContent = tr(h.role === 'host' ? 'rehost' : 'rejoin');
+      go.addEventListener('click', function () {
+        var name = ($('joinName').value || $('createName').value || settings.name || '').trim();
+        startRoom({ host: h.role === 'host', code: h.code, password: '',
+          name: name || (h.role === 'host' ? 'Host' : 'Guest'),
+          roomName: h.name || '', customRoomName: h.customName || '',
+          mode: h.mode || 'classic' });
+      });
+      row.appendChild(go);
+      var ren = document.createElement('button'); ren.className = 'ghost-btn small';
+      ren.textContent = '✎'; ren.title = tr('rename');
+      ren.addEventListener('click', function () {
+        var input = document.createElement('input');
+        input.className = 'history-rename'; input.maxLength = 40;
+        input.value = h.customName || h.name || '';
+        main.replaceWith(input); input.focus(); input.select();
+        var done = false;
+        function commit(save) {
+          if (done) return; done = true;
+          if (save) {
+            var all = loadHistory();
+            var item = all.find(function (x) { return x.code === h.code; });
+            if (item) { item.customName = input.value.trim(); saveHistory(all); }
+            if (S.code === h.code && S.joined) setRoomName(input.value.trim(), true);
+          }
+          renderHistory();
+        }
+        input.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') commit(true);
+          if (e.key === 'Escape') commit(false);
+        });
+        input.addEventListener('blur', function () { commit(true); });
+      });
+      row.appendChild(ren);
+      var del = document.createElement('button'); del.className = 'ghost-btn small';
+      del.textContent = '✕'; del.title = tr('deleteHistory');
+      del.addEventListener('click', function () {
+        saveHistory(loadHistory().filter(function (x) { return x.code !== h.code; }));
+        renderHistory();
+      });
+      row.appendChild(del);
+      wrap.appendChild(row);
+    });
+  }
+  function displayRoomName() {
+    return S.customRoomName || S.roomName || '';
+  }
+  function setRoomName(name, fromHistory) {
+    name = String(name || '').trim().slice(0, 40);
+    if (S.isHost) {
+      S.roomName = name; S.customRoomName = '';
+      broadcast({ type: 'room-name', roomName: name });
+    } else if (S.mode === 'hostless' && !fromHistory) {
+      sendToHost({ type: 'rename-room', roomName: name });
+      S.roomName = name;
+    } else {
+      S.customRoomName = name;
+    }
+    recordHistory(S.isHost ? 'host' : 'viewer');
+    renderRoomTitle();
+  }
+  function renderRoomTitle() {
+    var name = displayRoomName();
+    $('roomTitle').textContent = name || 'ScreenRoom';
+    updateSharingIndicator();
+  }
+
+  // ---------- sharing indicator: pill / title / favicon / flash ----------
+  var baseTitle = 'ScreenRoom';
+  var flashTimer = null;
+  function iAmSharing() { return !!S.localStream && (S.sharerId === S.myId || S.sharers.has(S.myId)); }
+  function viewerCount() { return Math.max(0, S.members.size - 1); }
+  function updateSharingIndicator() {
+    var sharing = iAmSharing();
+    if (!flashTimer) {
+      document.title = sharing ? tr('sharingTitle')
+        : (S.joined && displayRoomName() ? displayRoomName() + ' · ScreenRoom' : baseTitle);
+    }
+    // Favicon dot (browser + Electron): red dot while sharing.
+    try {
+      var c = document.createElement('canvas'); c.width = c.height = 32;
+      var g = c.getContext('2d');
+      g.fillStyle = '#0b0b10'; g.fillRect(0, 0, 32, 32);
+      g.fillStyle = '#e8b34b'; g.beginPath(); g.arc(16, 16, 11, 0, 7); g.fill();
+      if (sharing) { g.fillStyle = '#e5534b'; g.beginPath(); g.arc(25, 7, 6, 0, 7); g.fill(); }
+      var link = document.querySelector('link[rel="icon"]');
+      if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
+      link.href = c.toDataURL();
+    } catch (e) {}
+    sendPill();
+  }
+  /* Pause alert for a host/sharer who is NOT looking at ScreenRoom
+     (e.g. watching the Netflix/YouTube window): the sharing pill
+     expands/highlights with a live go-back counter + Resume/Dismiss,
+     plus a Windows/browser notification, a soft chime and taskbar/
+     title flash. Dismiss acknowledges (pill shrinks back); Resume
+     unpauses the room. */
+  var pauseAlertDismissedFor = 0;
+  function pauseAlertWanted() {
+    return !!(S.pause.paused && S.pause.byId && S.pause.byId !== S.myId &&
+      (S.isHost || S.sharerId === S.myId || focusedSharerId() === S.myId) &&
+      pauseAlertDismissedFor !== S.pause.at);
+  }
+  function sendPill() {
+    if (!isElectron || !window.screenRoomDesktop.setPill) return;
+    var alert = pauseAlertWanted();
+    window.screenRoomDesktop.setPill({
+      visible: !!((iAmSharing() && settings.pill) || alert),
+      text: tr('pillSharing', { n: viewerCount() }),
+      stopLabel: tr('pillStop'),
+      alert: alert,
+      alertText: alert ? tr('pillPaused', { name: S.pause.byName, sec: S.pause.sourceConfirmed ? S.pause.confirmedGoBackSec : Math.ceil(goBackSec()) }) : '',
+      resumeLabel: tr('pillResume'),
+      dismissLabel: tr('pillDismiss'),
+    });
+  }
+  var chimeCtx = null;
+  function playPauseChime() {
+    if (settings.pauseChime === false) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!chimeCtx) chimeCtx = new AC();
+      if (chimeCtx.state === 'suspended') chimeCtx.resume();
+      var t0 = chimeCtx.currentTime;
+      [880, 659.25].forEach(function (freq, i) {
+        var osc = chimeCtx.createOscillator(), gain = chimeCtx.createGain();
+        osc.type = 'sine'; osc.frequency.value = freq;
+        var start = t0 + i * 0.18;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.12, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.45);
+        osc.connect(gain); gain.connect(chimeCtx.destination);
+        osc.start(start); osc.stop(start + 0.5);
+      });
+    } catch (e) {}
+  }
+  function requestNotifyPermission() {
+    if (isElectron) return;
+    try {
+      if (window.Notification && Notification.permission === 'default') {
+        Notification.requestPermission().catch(function () {});
+      }
+    } catch (e) {}
+  }
+  function firePauseAlert() {
+    var title = tr('pauseNotifyTitle');
+    var body = tr('pauseNotifyBody', { name: S.pause.byName, sec: Math.ceil(goBackSec()) });
+    playPauseChime();
+    if (isElectron && window.screenRoomDesktop.notify) {
+      window.screenRoomDesktop.notify(title, body);
+    } else {
+      try {
+        if (window.Notification && Notification.permission === 'granted') {
+          var n = new Notification(title, { body: body, tag: 'screenroom-pause' });
+          n.onclick = function () { try { window.focus(); } catch (e) {} n.close(); };
+        }
+      } catch (e) {}
+    }
+    flashAttention(tr('pillPaused', { name: S.pause.byName, sec: Math.ceil(goBackSec()) }), true);
+    sendPill();
+  }
+  function dismissPauseAlert() {
+    pauseAlertDismissedFor = S.pause.at;
+    stopFlash();
+    sendPill();
+  }
+  function flashAttention(text, force) {
+    if (!settings.flash && !force) return;
+    if (document.hasFocus() && !document.hidden) return;
+    stopFlash();
+    var on = false;
+    flashTimer = setInterval(function () {
+      on = !on;
+      document.title = on ? text : baseTitle;
+    }, 900);
+    if (isElectron && window.screenRoomDesktop.flashFrame) {
+      window.screenRoomDesktop.flashFrame(true);
+    }
+  }
+  function stopFlash() {
+    if (flashTimer) { clearInterval(flashTimer); flashTimer = null; }
+    if (isElectron && window.screenRoomDesktop.flashFrame) {
+      window.screenRoomDesktop.flashFrame(false);
+    }
+    updateSharingIndicator();
+  }
+  window.addEventListener('focus', stopFlash);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) stopFlash();
+  });
 
   // ---------- theme & quality UI ----------
   function applyTheme(name) {
@@ -789,6 +1205,10 @@ table.dash th{color:var(--muted);font-weight:600}
     $('qAudio').value = settings.audioKbps;
     $('qAudioOn').checked = !!settings.audioOn;
     $('volume').value = settings.volume;
+    $('pillCheck').checked = settings.pill !== false;
+    $('focusLowCheck').checked = settings.focusLow !== false;
+    $('flashCheck').checked = settings.flash !== false;
+    $('pauseChimeCheck').checked = settings.pauseChime !== false;
     syncQualityLabels();
 
     $('qAuto').addEventListener('change', function () {
@@ -816,6 +1236,21 @@ table.dash th{color:var(--muted);font-weight:600}
     $('qAudioOn').addEventListener('change', function () {
       settings.audioOn = $('qAudioOn').checked; saveSettings();
     });
+    $('pillCheck').addEventListener('change', function () {
+      settings.pill = $('pillCheck').checked; saveSettings(); updateSharingIndicator();
+    });
+    $('focusLowCheck').addEventListener('change', function () {
+      settings.focusLow = $('focusLowCheck').checked; saveSettings();
+      sendAllQualityRequests();
+    });
+    $('flashCheck').addEventListener('change', function () {
+      settings.flash = $('flashCheck').checked; saveSettings();
+      if (!settings.flash) stopFlash();
+    });
+    $('pauseChimeCheck').addEventListener('change', function () {
+      settings.pauseChime = $('pauseChimeCheck').checked; saveSettings();
+      if (settings.pauseChime) playPauseChime();
+    });
     $('volume').addEventListener('input', function () {
       settings.volume = parseInt($('volume').value, 10); saveSettings();
       var v = $('stageVideo'); v.volume = settings.volume / 100; v.muted = settings.volume === 0;
@@ -832,7 +1267,7 @@ table.dash th{color:var(--muted);font-weight:600}
   function updateUploadNote() {
     var viewers = Math.max(0, S.members.size - 1);
     var el = $('qUpload'); if (!el) return;
-    if (S.sharerId === S.myId && viewers > 0) {
+    if (S.sharers.has(S.myId) && viewers > 0) {
       el.textContent = tr('uploadSending', { n: viewers, total: fmtBitrate(targetBps() * viewers), each: fmtBitrate(targetBps()) });
     } else if (settings.auto) {
       el.textContent = tr('uploadAuto', { mbps: settings.bitrateMbps });
@@ -850,13 +1285,25 @@ table.dash th{color:var(--muted);font-weight:600}
     $('hostHint').textContent = tr(isElectron ? 'hostHintElectron' : 'hostHintBrowser');
     var params = new URLSearchParams(location.search);
     if (params.get('room')) $('joinCode').value = normalizeCode(params.get('room'));
+    // Remember display name per device: save as they type, prefill both
+    // forms next time, still editable anytime.
+    ['createName', 'joinName'].forEach(function (id) {
+      $(id).addEventListener('input', function () {
+        settings.name = $(id).value.trim();
+        saveSettings();
+        var other = id === 'createName' ? 'joinName' : 'createName';
+        if ($(other).value !== $(id).value) $(other).value = $(id).value;
+      });
+    });
     $('regenCode').addEventListener('click', function () { $('createCode').value = makeRoomCode(); });
     $('createForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var code = normalizeCode($('createCode').value);
       if (code.length < 4) return landingError(tr('codeTooShort'));
       startRoom({ host: true, code: code, password: $('createPassword').value,
-        name: $('createName').value.trim() || 'Host' });
+        name: $('createName').value.trim() || 'Host',
+        roomName: $('createRoomName').value.trim(),
+        mode: $('createHostless').checked ? 'hostless' : 'classic' });
     });
     $('joinForm').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -865,6 +1312,10 @@ table.dash th{color:var(--muted);font-weight:600}
       startRoom({ host: false, code: code, password: $('joinPassword').value,
         name: $('joinName').value.trim() || 'Guest' });
     });
+    $('clearHistory').addEventListener('click', function () {
+      saveHistory([]); renderHistory();
+    });
+    renderHistory();
     $('landingThemeBtn').addEventListener('click', function () {
       // Settings live in the room panel; on the landing page just cycle themes.
       var idx = THEMES.findIndex(function (t) { return t[0] === settings.theme; });
@@ -890,71 +1341,225 @@ table.dash th{color:var(--muted);font-weight:600}
     landingError('');
     S.isHost = opts.host; S.code = opts.code; S.password = opts.password || '';
     S.myName = opts.name; S.leaving = false; S.joined = false;
+    S.roomName = (opts.roomName || '').slice(0, 40);
+    S.customRoomName = (opts.customRoomName || '').slice(0, 40);
+    S.mode = opts.mode === 'hostless' ? 'hostless' : 'classic';
+    S.hostClosed = false; S.kicked = false; S.migrating = false;
+    S.reconnecting = false; S.pendingHostState = null;
+    S.sharers.clear(); S.streams.clear(); S.incomingCalls.clear(); S.pinnedId = '';
     settings.name = opts.name; saveSettings();
     toast(tr(opts.host ? 'creatingRoom' : 'joiningRoom'));
-
-    S.peer = opts.host ? newPeer(hostPeerId(opts.code)) : newPeer(null);
-    if (!S.peer) return;
-
-    S.peer.on('open', function (id) {
-      S.myId = id;
-      if (S.isHost) {
-        S.members.set(id, { id: id, name: S.myName, isHost: true });
-        enterRoom();
-        systemMsg(tr('roomCreated', { code: S.code,
-          andPassword: S.password ? tr('andPassword') : '', max: MAX_VIEWERS }));
-      } else {
-        connectToHost();
-      }
+    createPeer(opts.host ? hostPeerId(opts.code) : null, function () {
+      if (S.isHost) becomeHostLocal(true);
+      else connectToHost();
     });
-    S.peer.on('connection', onIncomingData);
-    S.peer.on('call', onIncomingCall);
-    S.peer.on('error', function (err) {
+  }
+
+  /* Create (or recreate) our Peer. Rooms never time out: if signaling
+     drops we reconnect, and if the Peer is destroyed we re-register —
+     the host/coordinator reclaims the same room-code ID, viewers get a
+     fresh ID and re-hello with their stable clientId. */
+  function createPeer(id, onOpen) {
+    var peer = newPeer(id);
+    if (!peer) return;
+    S.peer = peer;
+    var opened = false;
+    peer.on('open', function (pid) {
+      if (S.peer !== peer) return;
+      opened = true;
+      S.myId = pid;
+      if (onOpen) onOpen(pid);
+    });
+    peer.on('connection', onIncomingData);
+    peer.on('call', onIncomingCall);
+    peer.on('error', function (err) {
+      if (S.peer !== peer) return;
       var type = err && err.type;
       if (type === 'unavailable-id') {
-        landingError(tr('codeInUse'));
-        teardownPeer();
+        if (S.migrating || S.pendingHostState || (S.isHost && S.joined)) {
+          // Old registration may linger briefly during migration/resume.
+          setTimeout(function () {
+            if (!S.leaving && S.peer === peer) createPeer(hostPeerId(S.code), onOpen);
+          }, 1500);
+        } else {
+          landingError(tr('codeInUse'));
+          teardownPeer();
+        }
       } else if (type === 'peer-unavailable') {
-        if (!S.joined) { landingError(tr('roomNotFound')); teardownPeer(); }
+        if (!S.joined && !S.reconnecting && !S.migrating) {
+          landingError(tr('roomNotFound')); teardownPeer();
+        } else if (S.reconnecting || S.migrating) {
+          scheduleReconnect();
+        }
       } else if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed') {
-        if (S.joined) toast(tr('signalingHiccup'));
-        else { landingError(tr('signalingDown')); teardownPeer(); }
+        if (S.joined || S.migrating) {
+          toast(tr('signalingHiccup'));
+          schedulePeerResume(opened);
+        } else { landingError(tr('signalingDown')); teardownPeer(); }
       } else if (type === 'browser-incompatible') {
         landingError(tr('browserIncompatible'));
         teardownPeer();
       } else {
         console.warn('Peer error', err);
-        if (!S.joined) landingError(tr('connError', { msg: err && err.message ? err.message : type }));
+        if (!S.joined && !S.migrating) landingError(tr('connError', { msg: err && err.message ? err.message : type }));
       }
     });
-    S.peer.on('disconnected', function () {
-      if (!S.leaving && S.peer && !S.peer.destroyed) { try { S.peer.reconnect(); } catch (e) {} }
+    peer.on('disconnected', function () {
+      if (S.peer !== peer || S.leaving) return;
+      try { peer.reconnect(); } catch (e) {}
+      setTimeout(function () {
+        if (S.peer === peer && !S.leaving && peer.disconnected) schedulePeerResume(opened);
+      }, 4000);
+    });
+    peer.on('close', function () {
+      if (S.peer === peer && !S.leaving && (S.joined || S.migrating)) schedulePeerResume(opened);
     });
   }
+  var resumeTimer = null;
+  function schedulePeerResume(wasOpen) {
+    if (resumeTimer || S.leaving) return;
+    resumeTimer = setTimeout(function () {
+      resumeTimer = null;
+      if (S.leaving || (!S.joined && !S.migrating)) return;
+      var old = S.peer;
+      if (old && !old.destroyed && !old.disconnected) return; // recovered
+      if (old) { try { old.destroy(); } catch (e) {} }
+      if (S.isHost) {
+        createPeer(hostPeerId(S.code), function () { becomeHostLocal(false); });
+      } else {
+        createPeer(null, function () { scheduleReconnect(true); });
+      }
+    }, 2500);
+  }
+
+  function becomeHostLocal(firstTime) {
+    S.isHost = true;
+    var st = S.pendingHostState;
+    if (st) {
+      S.roomName = st.roomName || S.roomName;
+      S.password = st.password != null ? st.password : S.password;
+      S.mode = st.mode || S.mode;
+      if (st.pause) {
+        S.pause = Object.assign({}, S.pause, st.pause, { votes: [] });
+        S.pauseVotes.clear();
+      }
+      S.sharerClientId = st.sharerClientId || '';
+      S.expectedSharerClientIds = st.sharerClientIds || [];
+      S.pendingHostState = null;
+    }
+    // Rebuild membership: self now, others re-hello (migration/resume).
+    var keepSharers = new Map(S.sharers);
+    S.members.clear(); S.viewerConns.clear();
+    S.members.set(S.myId, { id: S.myId, name: S.myName, isHost: true, clientId: S.clientId });
+    // Remap sharer identity by clientId where known.
+    S.sharers = new Map();
+    keepSharers.forEach(function (name, pid) { if (pid !== S.myId) S.sharers.set(pid, name); });
+    if (S.localStream && (S.sharerClientId === S.clientId || keepSharers.size && iWasSharingBeforeMigration)) {
+      S.sharers.set(S.myId, S.myName);
+      S.sharerId = S.myId; S.sharerName = S.myName;
+      S.streams.set(S.myId, S.localStream);
+    }
+    syncMainSharer();
+    S.migrating = false; S.reconnecting = false;
+    if (S.reconnectTimer) { clearTimeout(S.reconnectTimer); S.reconnectTimer = null; }
+    if (S.electionTimer) { clearTimeout(S.electionTimer); S.electionTimer = null; }
+    enterRoom();
+    recordHistory('host');
+    if (firstTime) {
+      systemMsg(tr('roomCreated', { code: S.code,
+        andPassword: S.password ? tr('andPassword') : '', max: MAX_VIEWERS }));
+    } else {
+      systemMsg(tr(S.mode === 'hostless' ? 'coordinatorMoved' : 'youAreHost'));
+      toast(tr(S.mode === 'hostless' ? 'coordinatorMoved' : 'youAreHost'));
+    }
+    renderRoomState();
+  }
+  var iWasSharingBeforeMigration = false;
 
   function connectToHost() {
-    var conn = S.peer.connect(hostPeerId(S.code), { reliable: true });
+    if (!S.peer || S.peer.destroyed || S.connecting) return;
+    if (S.peer.disconnected) { try { S.peer.reconnect(); } catch (e) {} }
+    S.connecting = true;
+    var conn;
+    try { conn = S.peer.connect(hostPeerId(S.code), { reliable: true }); }
+    catch (e) { S.connecting = false; scheduleReconnect(); return; }
     S.hostConn = conn;
     var helloSent = false;
     conn.on('open', function () {
+      S.connecting = false;
       helloSent = true;
-      conn.send({ type: 'hello', name: S.myName, password: S.password });
+      conn.send({ type: 'hello', name: S.myName, password: S.password,
+        clientId: S.clientId, resume: !!(S.joined || S.migrating) });
     });
     conn.on('data', function (msg) { onHostMessage(msg); });
     conn.on('close', function () {
-      if (S.leaving) return;
-      if (S.joined) { toast(tr('hostLeft')); leaveRoom(true); }
-      else if (helloSent) { landingError(tr('closedByHost')); teardownPeer(); }
+      S.connecting = false;
+      if (S.leaving || S.hostClosed || S.kicked) return;
+      if (S.hostConn !== conn) return;
+      if (S.joined || S.migrating) {
+        // Host/coordinator dropped or is migrating: keep the room UI,
+        // reconnect indefinitely (backoff), elect a new coordinator
+        // in hostless mode if it does not come back.
+        if (!S.reconnecting) toast(tr('reconnecting'));
+        S.reconnecting = true;
+        scheduleReconnect();
+        if (S.mode === 'hostless') scheduleElection();
+      } else if (helloSent) { landingError(tr('closedByHost')); teardownPeer(); }
     });
     conn.on('error', function () {
-      if (!S.joined) { landingError(tr('couldNotConnect')); teardownPeer(); }
+      S.connecting = false;
+      if (!S.joined && !S.migrating && !S.reconnecting) {
+        landingError(tr('couldNotConnect')); teardownPeer();
+      } else scheduleReconnect();
     });
     setTimeout(function () {
-      if (!S.joined && !S.leaving && S.hostConn === conn) {
-        landingError(tr('joinTimeout'));
-        teardownPeer();
+      if (S.hostConn === conn && !helloSent && !S.leaving) {
+        S.connecting = false;
+        try { conn.close(); } catch (e) {}
+        if (S.joined || S.migrating || S.reconnecting) scheduleReconnect();
+        else { landingError(tr('joinTimeout')); teardownPeer(); }
       }
-    }, 15000);
+    }, (S.joined || S.migrating) ? 8000 : 15000);
+  }
+  function scheduleReconnect(immediate) {
+    if (S.leaving || S.isHost || S.hostClosed || S.kicked) return;
+    if (S.reconnectTimer) return;
+    var delay = immediate ? 300 : S.reconnectDelay;
+    S.reconnectDelay = Math.min(15000, Math.round(S.reconnectDelay * 1.6));
+    S.reconnectTimer = setTimeout(function () {
+      S.reconnectTimer = null;
+      if (!S.leaving && !S.isHost) connectToHost();
+    }, delay);
+  }
+  /* Hostless: if the coordinator vanishes, the first remaining member
+     (by last-known join order) re-registers the room code and becomes
+     coordinator invisibly; everyone else reconnects to it. */
+  function scheduleElection() {
+    if (S.mode !== 'hostless' || S.electionTimer || S.isHost) return;
+    S.electionTimer = setTimeout(function () {
+      S.electionTimer = null;
+      if (S.leaving || S.isHost || !S.reconnecting) return;
+      var candidates = Array.from(S.members.values()).filter(function (m) { return !m.isHost; });
+      var first = candidates[0];
+      if (first && first.clientId === S.clientId) {
+        S.pendingHostState = { roomName: S.roomName, password: S.password,
+          mode: 'hostless', pause: pauseSnapshot(),
+          sharerClientId: sharerClientIdOf(S.sharerId),
+          sharerClientIds: Array.from(S.sharers.keys()).map(sharerClientIdOf).filter(Boolean),
+          sharerClientIds: Array.from(S.sharers.keys()).map(sharerClientIdOf).filter(Boolean) };
+        iWasSharingBeforeMigration = S.sharers.has(S.myId);
+        S.migrating = true;
+        var old = S.peer;
+        if (old) { try { old.destroy(); } catch (e) {} }
+        createPeer(hostPeerId(S.code), function () { becomeHostLocal(false); });
+      } else {
+        scheduleElection(); // candidate may also be gone; keep waiting/retrying
+      }
+    }, 5000);
+  }
+  function sharerClientIdOf(peerId) {
+    var m = S.members.get(peerId);
+    return m ? (m.clientId || '') : '';
   }
 
   // Host side: a viewer opened a data connection. Nothing counts until
@@ -972,28 +1577,72 @@ table.dash th{color:var(--muted);font-weight:600}
           setTimeout(function () { conn.close(); }, 150);
           return;
         }
-        if (viewerCount >= MAX_VIEWERS) {
+        if (viewerCount >= MAX_VIEWERS && !Array.from(S.members.values()).some(function (m) { return m.clientId && m.clientId === msg.clientId; })) {
           conn.send({ type: 'reject', reasonKey: 'roomFull', max: MAX_VIEWERS, reason: 'Room is full.' });
           setTimeout(function () { conn.close(); }, 150);
           return;
         }
         authed = true;
         var name = String(msg.name || 'Guest').slice(0, 24) || 'Guest';
-        S.members.set(conn.peer, { id: conn.peer, name: name, isHost: false });
+        var clientId = String(msg.clientId || '').slice(0, 40);
+        // Same person reconnecting / after migration: replace old peerId.
+        var isNewPerson = true;
+        if (clientId) {
+          S.members.forEach(function (m, pid) {
+            if (m.clientId === clientId && pid !== conn.peer) {
+              isNewPerson = false;
+              var oldConn = S.viewerConns.get(pid);
+              if (oldConn) { try { oldConn.close(); } catch (e) {} }
+              S.members.delete(pid); S.viewerConns.delete(pid);
+              closeOutgoing(pid);
+              if (S.sharers.has(pid)) { S.sharers.delete(pid); S.sharers.set(conn.peer, name); }
+              if (S.sharerId === pid) { S.sharerId = conn.peer; S.sharerName = name; }
+              if (S.pause.byId === pid) S.pause.byId = conn.peer;
+            } else if (m.clientId === clientId) isNewPerson = false;
+          });
+        }
+        S.members.set(conn.peer, { id: conn.peer, name: name, isHost: false, clientId: clientId });
         S.viewerConns.set(conn.peer, conn);
+        if (clientId && (clientId === S.sharerClientId ||
+            S.expectedSharerClientIds.includes(clientId))) {
+          Array.from(S.sharers.keys()).forEach(function (pid) {
+            if (pid !== conn.peer && S.sharers.get(pid) === name) S.sharers.delete(pid);
+          });
+          S.sharers.set(conn.peer, name);
+        }
+        syncMainSharer();
         conn.send({ type: 'welcome', code: S.code, hostId: S.myId,
-          sharerId: S.sharerId, sharerName: S.sharerName, members: memberList(), pause: pauseSnapshot() });
+          roomName: S.roomName, mode: S.mode,
+          sharerId: S.sharerId, sharerName: S.sharerName,
+          sharers: Array.from(S.sharers.entries()),
+          sharerClientId: sharerClientIdOf(S.sharerId),
+          members: memberList(), pause: pauseSnapshot() });
         broadcastMembers();
-        systemMsg(tr('joinedMsg', { name: name }));
-        // If someone is already sharing, ask them to call the newcomer too.
-        if (S.sharerId === S.myId && S.localStream) callViewer(conn.peer);
-        else if (S.sharerId) sendToSharer({ type: 'call-newcomer', peerId: conn.peer });
-        renderMembers(); updateUploadNote();
+        broadcastSharers();
+        if (isNewPerson) {
+          systemMsg(tr('joinedMsg', { name: name }));
+          flashAttention('🔔 ' + tr('joinedMsg', { name: name }));
+        }
+        // Every current sharer calls the newcomer (classic: the one sharer).
+        if (S.localStream && S.sharers.has(S.myId)) callViewer(conn.peer);
+        S.sharers.forEach(function (_n, pid) {
+          if (pid !== S.myId && pid !== conn.peer) {
+            var c = S.viewerConns.get(pid);
+            if (c && c.open) c.send({ type: 'call-newcomer', peerId: conn.peer });
+          }
+        });
+        renderMembers(); updateUploadNote(); updateSharingIndicator();
         return;
       }
       onViewerMessage(conn.peer, msg);
     });
-    conn.on('close', function () { removeMember(conn.peer, 'left'); });
+    conn.on('close', function () {
+      // Grace period: a brief drop / migration re-hello replaces them.
+      var pid = conn.peer;
+      setTimeout(function () {
+        if (S.viewerConns.get(pid) === conn) removeMember(pid, 'left');
+      }, 12000);
+    });
   }
 
   function removeMember(peerId, why) {
@@ -1002,16 +1651,23 @@ table.dash th{color:var(--muted);font-weight:600}
     S.members.delete(peerId); S.viewerConns.delete(peerId);
     S.viewerReports.delete(peerId); S.lastOut.delete(peerId);
     closeOutgoing(peerId);
+    if (S.sharers.has(peerId)) {
+      S.sharers.delete(peerId);
+      broadcastSharers();
+    }
     if (S.sharerId === peerId) {
-      S.sharerId = ''; S.sharerName = '';
-      broadcast({ type: 'sharer', sharerId: '', sharerName: '' });
-      clearStage();
-      if (S.pause.paused) hostResume('sharing-stopped', '');
+      syncMainSharer();
+      if (!S.sharerId) {
+        broadcast({ type: 'sharer', sharerId: '', sharerName: '' });
+        clearStage();
+        if (S.pause.paused) hostResume('sharing-stopped', '');
+      }
     }
     S.pauseVotes.delete(peerId);
     broadcastMembers();
     systemMsg(tr(why === 'kicked' ? 'removedMsg' : 'leftMsg', { name: m ? m.name : tr('aViewer') }));
-    renderMembers(); updateUploadNote(); renderDashboard(); renderPause();
+    flashAttention('🔔 ' + tr(why === 'kicked' ? 'removedMsg' : 'leftMsg', { name: m ? m.name : tr('aViewer') }));
+    renderMembers(); updateUploadNote(); renderDashboard(); renderPause(); updateSharingIndicator();
     // A departure can complete a majority with the votes already cast.
     if (S.pause.paused && S.pauseVotes.size >= majorityNeeded()) hostResume('vote', '');
   }
@@ -1113,11 +1769,13 @@ table.dash th{color:var(--muted);font-weight:600}
     var wasPaused = S.pause.paused;
     S.pause = Object.assign({}, S.pause, snap);
     if (S.isHost) { /* host votes live in S.pauseVotes; snapshot already reflects them */ }
-    if (S.pause.paused && !wasPaused) freezeStage();
+    if (S.pause.paused && !wasPaused) { freezeStage(); renderTiles(); }
     if (!S.pause.paused && wasPaused) unfreezeStage();
     if (S.pause.paused && !wasPaused && S.isHost && S.pause.byId !== S.myId) {
       toast(tr('pausedToast', { name: S.pause.byName, sec: Math.ceil(goBackSec()) }));
     }
+    if (S.pause.paused && !wasPaused && pauseAlertWanted()) firePauseAlert();
+    if (!S.pause.paused && wasPaused) { stopFlash(); sendPill(); }
     // Final missed-seconds summary for viewers when unpaused. The
     // person who paused gets the private detailed version (only when
     // others resumed); other viewers get the generic ahead/missed
@@ -1139,7 +1797,7 @@ table.dash th{color:var(--muted);font-weight:600}
     renderPause();
   }
   function freezeStage() {
-    var v = $('stageVideo'), c = $('freezeCanvas');
+    var v = focusedVideoEl(), c = $('freezeCanvas');
     try {
       if (v.videoWidth && v.readyState >= 2) {
         c.width = v.videoWidth; c.height = v.videoHeight;
@@ -1152,7 +1810,8 @@ table.dash th{color:var(--muted);font-weight:600}
   }
   function unfreezeStage() {
     $('freezeCanvas').hidden = true;
-    var v = $('stageVideo');
+    renderTiles();
+    var v = focusedVideoEl();
     if (v.srcObject) {
       v.muted = S.sharerId === S.myId || settings.volume === 0;
       v.volume = settings.volume / 100;
@@ -1197,7 +1856,7 @@ table.dash th{color:var(--muted);font-weight:600}
           ? tr('rewindConfirmed', { sec: p.confirmedGoBackSec })
           : tr('rewindCounter', { name: p.byName, sec: Math.ceil(goBackSec()) });
       }
-      $('sourcePausedBtn').hidden = !(S.isHost && !p.sourceConfirmed);
+      $('sourcePausedBtn').hidden = !((S.isHost || focusedSharerId() === S.myId) && !p.sourceConfirmed);
       var showAhead = !S.isHost && S.sharerId !== S.myId;
       $('pauseAhead').hidden = !showAhead;
       if (showAhead) {
@@ -1217,15 +1876,18 @@ table.dash th{color:var(--muted);font-weight:600}
     } else if (S.pauseTick) {
       clearInterval(S.pauseTick); S.pauseTick = null;
     }
-    if (S.isHost) {
+    if (S.isHost || S.mode === 'hostless') {
       $('contentTypeSelect').value = p.contentType;
       $('pauseEnabledCheck').checked = !!p.enabled;
     }
+    $('hostResumeBtn').hidden = !(S.isHost || S.mode === 'hostless');
+    if (S.mode === 'hostless') $('hostResumeBtn').textContent = tr('resumeHost');
+    sendPill(); // keep the pill's go-back counter ticking
   }
 
   function memberList() {
     return Array.from(S.members.values()).map(function (m) {
-      return { id: m.id, name: m.name, isHost: !!m.isHost };
+      return { id: m.id, name: m.name, isHost: !!m.isHost, clientId: m.clientId || '' };
     });
   }
   function broadcast(msg) {
@@ -1239,6 +1901,15 @@ table.dash th{color:var(--muted);font-weight:600}
     if (conn && conn.open) conn.send(msg);
   }
 
+  function relayStats() {
+    if (!S.isHost || S.mode !== 'hostless') return;
+    var now = Date.now();
+    if (now - S.statsRelayAt < 2000) return;
+    S.statsRelayAt = now;
+    broadcast({ type: 'stats-relay',
+      viewerReports: Array.from(S.viewerReports.entries()),
+      sharerReport: S.sharerReport });
+  }
   // Host receives from an authed viewer.
   function onViewerMessage(peerId, msg) {
     var member = S.members.get(peerId);
@@ -1259,24 +1930,78 @@ table.dash th{color:var(--muted);font-weight:600}
         break;
       }
       case 'takeover-request': grantTakeover(peerId, name); break;
+      case 'share-start':
+        if (S.mode === 'hostless') {
+          S.sharers.set(peerId, name); syncMainSharer(); broadcastSharers();
+          systemMsg(tr('shareStarted', { name: name }));
+          // New sharer calls everyone; existing sharers already reach them.
+          var c2 = S.viewerConns.get(peerId);
+          if (c2 && c2.open) c2.send({ type: 'sharers', sharers: Array.from(S.sharers.entries()),
+            sharerId: S.sharerId, sharerName: S.sharerName });
+          renderTiles(); renderRoomState();
+        } else grantTakeover(peerId, name);
+        break;
+      case 'share-stop':
+        if (S.sharers.has(peerId)) {
+          S.sharers.delete(peerId); syncMainSharer(); broadcastSharers();
+          systemMsg(tr('shareStoppedName', { name: name }));
+          if (!S.sharerId && S.pause.paused) hostResume('sharing-stopped', '');
+          renderTiles(); renderRoomState();
+        }
+        break;
+      case 'quality-request': {
+        var target = msg.sharerId;
+        if (target === S.myId) applyPeerQuality(peerId, msg.preset);
+        else {
+          var tc = S.viewerConns.get(target);
+          if (tc && tc.open) tc.send({ type: 'quality-apply', preset: msg.preset, from: peerId });
+        }
+        break;
+      }
+      case 'host-request':
+        if (S.mode !== 'hostless') {
+          toast(tr('hostRequested', { name: name }));
+          systemMsg(tr('hostRequested', { name: name }));
+        }
+        break;
+      case 'host-transfer-ready': finishTransferAsOldHost(peerId); break;
+      case 'rename-room':
+        if (S.mode === 'hostless') setRoomName(msg.roomName, false);
+        break;
+      case 'content-type':
+        if (S.mode === 'hostless') hostSetContentType(msg.contentType);
+        break;
+      case 'pause-enabled':
+        if (S.mode === 'hostless') {
+          S.pause.enabled = !!msg.enabled;
+          systemMsg(tr(S.pause.enabled ? 'hostEnabledPause' : 'hostDisabledPause'));
+          broadcastPause(null);
+        }
+        break;
       case 'pause-request': hostPause(peerId, name); break;
+      case 'source-confirmed': hostConfirmSource(); break;
+      case 'resume-request':
+        if (S.mode === 'hostless') hostResume('host', peerId);
+        break;
       case 'unpause-vote': hostVote(peerId, !!msg.vote); break;
       case 'stop-sharing':
+        if (S.sharers.has(peerId)) { S.sharers.delete(peerId); syncMainSharer(); broadcastSharers(); }
         if (S.sharerId === peerId) setSharer('', '', true);
         break;
       case 'viewer-stats':
         S.viewerReports.set(peerId, Object.assign({ at: Date.now() }, msg.stats || {}));
-        renderDashboard();
+        renderDashboard(); relayStats();
         break;
       case 'sharer-stats':
-        if (S.sharerId === peerId) {
+        if (S.sharerId === peerId || S.sharers.has(peerId)) {
           S.sharerReport = { from: peerId, perViewer: msg.perViewer || {}, at: Date.now() };
-          renderDashboard();
+          renderDashboard(); relayStats();
         }
         break;
       case 'leave': {
         var conn = S.viewerConns.get(peerId);
-        if (conn) conn.close();
+        removeMember(peerId, 'left');
+        if (conn) { try { conn.close(); } catch (e) {} }
         break;
       }
     }
@@ -1290,19 +2015,55 @@ table.dash th{color:var(--muted);font-weight:600}
         landingError(msg.reasonKey ? tr(msg.reasonKey, { max: msg.max || MAX_VIEWERS }) : (msg.reason || tr('rejected')));
         teardownPeer();
         break;
-      case 'welcome':
-        S.joined = true;
+      case 'welcome': {
+        var wasReconnect = S.reconnecting || S.migrating;
+        S.joined = true; S.reconnecting = false; S.migrating = false;
+        S.reconnectDelay = 1500;
+        if (S.electionTimer) { clearTimeout(S.electionTimer); S.electionTimer = null; }
+        S.mode = msg.mode === 'hostless' ? 'hostless' : 'classic';
+        if (msg.roomName != null) S.roomName = msg.roomName;
         S.members = new Map((msg.members || []).map(function (m) { return [m.id, m]; }));
         S.sharerId = msg.sharerId || ''; S.sharerName = msg.sharerName || '';
+        S.sharers = new Map(msg.sharers || []);
+        if (S.sharerId && !S.sharers.has(S.sharerId)) S.sharers.set(S.sharerId, S.sharerName);
+        syncMainSharer();
         if (msg.pause) S.pause = Object.assign(S.pause, msg.pause);
         enterRoom();
-        systemMsg(tr('joinedRoom', { code: S.code }) +
+        recordHistory('viewer');
+        if (wasReconnect) { toast(tr('reconnected')); systemMsg(tr('reconnected')); }
+        else systemMsg(tr('joinedRoom', { code: S.code }) +
           (S.sharerId ? tr('joinedSharing', { name: S.sharerName }) : tr('joinedNobody')));
+        // If I was the sharer before migration, resume publishing.
+        if (S.localStream && (S.sharers.has(S.myId) ||
+            (msg.sharerClientId && msg.sharerClientId === S.clientId) ||
+            (msg.sharerClientIds && msg.sharerClientIds.includes(S.clientId)))) {
+          S.sharers.set(S.myId, S.myName); syncMainSharer();
+          S.streams.set(S.myId, S.localStream);
+          beginCallingEveryone();
+        }
+        renderTiles(); renderRoomState();
         break;
-      case 'members':
-        S.members = new Map((msg.members || []).map(function (m) { return [m.id, m]; }));
-        renderMembers(); updateUploadNote();
+      }
+      case 'members': {
+        var beforeIds = new Set(Array.from(S.members.values()).map(function (m) { return m.clientId || m.id; }));
+        var nextMembers = new Map((msg.members || []).map(function (m) { return [m.id, m]; }));
+        nextMembers.forEach(function (m) {
+          if (!beforeIds.has(m.clientId || m.id) && m.id !== S.myId && S.joined) {
+            flashAttention('🔔 ' + tr('joinedMsg', { name: m.name }));
+          }
+        });
+        S.members.forEach(function (m) {
+          var still = Array.from(nextMembers.values()).some(function (x) {
+            return (x.clientId || x.id) === (m.clientId || m.id);
+          });
+          if (!still && m.id !== S.myId && S.joined) {
+            flashAttention('🔔 ' + tr('leftMsg', { name: m.name }));
+          }
+        });
+        S.members = nextMembers;
+        renderMembers(); updateUploadNote(); updateSharingIndicator();
         break;
+      }
       case 'chat':
         if (msg.name !== S.myName || true) chatMsg(msg.name, msg.text);
         break;
@@ -1310,6 +2071,7 @@ table.dash th{color:var(--muted);font-weight:600}
       case 'sharer': {
         var wasMe = S.sharerId === S.myId;
         S.sharerId = msg.sharerId || ''; S.sharerName = msg.sharerName || '';
+        S.sharers = S.sharerId ? new Map([[S.sharerId, S.sharerName]]) : new Map();
         if (wasMe && S.sharerId !== S.myId) stopLocalSharing(false);
         if (!S.sharerId) clearStage();
         if (S.pendingTakeover && S.sharerId === S.myId) {
@@ -1321,12 +2083,39 @@ table.dash th{color:var(--muted);font-weight:600}
         break;
       }
       case 'call-newcomer':
-        if (S.sharerId === S.myId && S.localStream) callViewer(msg.peerId);
+        if (S.sharers.has(S.myId) && S.localStream) callViewer(msg.peerId);
         break;
       case 'pause-state': applyPauseState(msg.pause, msg.resumeInfo); break;
       case 'kicked':
+        S.kicked = true;
         landingError(msg.reasonKey ? tr(msg.reasonKey) : (msg.reason || tr('kickedReason')));
         leaveRoom(true);
+        break;
+      case 'room-closed':
+        S.hostClosed = true;
+        toast(tr('roomClosedByHost'));
+        leaveRoom(true);
+        break;
+      case 'room-name':
+        S.roomName = msg.roomName || '';
+        recordHistory(S.isHost ? 'host' : 'viewer');
+        renderRoomTitle();
+        systemMsg(tr('roomRenamed', { name: S.roomName }));
+        break;
+      case 'sharers': applySharers(msg.sharers || []); break;
+      case 'host-transfer': onHostTransfer(msg.state || {}); break;
+      case 'host-migrating':
+        S.migrating = true; S.reconnecting = true;
+        toast(tr('hostMigrating', { name: msg.newHostName || '', code: S.code }));
+        systemMsg(tr('hostMigrating', { name: msg.newHostName || '', code: S.code }));
+        scheduleReconnect();
+        if (S.mode === 'hostless') scheduleElection();
+        break;
+      case 'quality-apply': applyPeerQuality(msg.from, msg.preset); break;
+      case 'stats-relay':
+        S.relayReports = { viewerReports: new Map(msg.viewerReports || []),
+          sharerReport: msg.sharerReport || null };
+        renderDashboard();
         break;
       case 'takeover-denied':
         S.pendingTakeover = false;
@@ -1337,6 +2126,110 @@ table.dash th{color:var(--muted);font-weight:600}
     }
   }
 
+
+  // ---------- sharers (classic: 0/1, hostless: many) ----------
+  function syncMainSharer() {
+    var first = S.sharers.entries().next();
+    if (first.done) { S.sharerId = ''; S.sharerName = ''; }
+    else if (!S.sharers.has(S.sharerId)) {
+      S.sharerId = first.value[0]; S.sharerName = first.value[1];
+    } else {
+      S.sharerName = S.sharers.get(S.sharerId);
+    }
+  }
+  function broadcastSharers() {
+    syncMainSharer();
+    broadcast({ type: 'sharers', sharers: Array.from(S.sharers.entries()),
+      sharerId: S.sharerId, sharerName: S.sharerName });
+  }
+  function applySharers(list) {
+    var before = new Set(S.sharers.keys());
+    var beforeCount = S.sharers.size;
+    S.sharers = new Map(list || []);
+    syncMainSharer();
+    // I was granted sharing (hostless) -> publish to everyone.
+    if (S.pendingShare && S.sharers.has(S.myId)) {
+      S.pendingShare = false;
+      beginCallingEveryone();
+    }
+    if (S.localStream && !S.sharers.has(S.myId) && S.mode === 'hostless' && !S.pendingShare) {
+      // Coordinator removed me (e.g. after migration race): stop cleanly.
+      // Only if we had been sharing before.
+      if (before.has(S.myId)) stopLocalSharing(false);
+    }
+    // Drop tiles/calls for sharers who stopped.
+    Array.from(S.incomingCalls.keys()).forEach(function (pid) {
+      if (!S.sharers.has(pid)) {
+        try { S.incomingCalls.get(pid).close(); } catch (e) {}
+        S.incomingCalls.delete(pid); S.streams.delete(pid);
+      }
+    });
+    if (S.pinnedId && !S.sharers.has(S.pinnedId)) S.pinnedId = '';
+    if (beforeCount < 2 && S.sharers.size >= 2) toast(tr('secondShareWarn'));
+    // Tell any newly-appeared sharer my per-stream quality preference.
+    S.sharers.forEach(function (_n, pid) {
+      if (!before.has(pid) && pid !== S.myId) {
+        setTimeout(function () { sendQualityRequest(pid); }, 600);
+      }
+    });
+    renderTiles(); renderRoomState();
+  }
+  function focusedSharerId() {
+    if (S.pinnedId && S.sharers.has(S.pinnedId)) return S.pinnedId;
+    return S.sharerId;
+  }
+
+  // ---------- host transfer / coordinator migration ----------
+  /* Protocol (room code stays the same; brief reconnect blip):
+     1. Old host sends transfer state to the new host only.
+     2. New host acks; old host broadcasts host-migrating, destroys its
+        Peer (releasing screenroom-<code>), recreates as a viewer.
+     3. New host destroys its Peer and re-registers screenroom-<code>
+        (retrying while the old registration lingers).
+     4. Everyone else reconnects to the same code and re-hellos with
+        their stable clientId; sharers re-call everyone. */
+  function transferHost(peerId) {
+    if (!S.isHost || peerId === S.myId) return;
+    var m = S.members.get(peerId);
+    var conn = S.viewerConns.get(peerId);
+    if (!m || !conn || !conn.open) return;
+    toast(tr('transferringHost', { name: m.name }));
+    conn.send({ type: 'host-transfer', state: {
+      roomName: S.roomName, password: S.password, mode: S.mode,
+      pause: pauseSnapshot(), sharerClientId: sharerClientIdOf(S.sharerId),
+      sharerClientIds: Array.from(S.sharers.keys()).map(sharerClientIdOf).filter(Boolean),
+    } });
+  }
+  function onHostTransfer(state) {
+    S.pendingHostState = state;
+    iWasSharingBeforeMigration = S.sharers.has(S.myId);
+    sendToHost({ type: 'host-transfer-ready' });
+    toast(tr('becomingHost'));
+    // Wait for the old host to release the room-code ID, then claim it.
+    setTimeout(function () {
+      if (S.leaving || !S.pendingHostState) return;
+      S.migrating = true; S.reconnecting = false;
+      if (S.reconnectTimer) { clearTimeout(S.reconnectTimer); S.reconnectTimer = null; }
+      var old = S.peer;
+      if (old) { try { old.destroy(); } catch (e) {} }
+      createPeer(hostPeerId(S.code), function () { becomeHostLocal(false); });
+    }, 900);
+  }
+  function finishTransferAsOldHost(newHostPeerId) {
+    var m = S.members.get(newHostPeerId);
+    broadcast({ type: 'host-migrating', newHostName: m ? m.name : '' });
+    systemMsg(tr('hostMigrating', { name: m ? m.name : '', code: S.code }));
+    iWasSharingBeforeMigration = S.sharers.has(S.myId);
+    setTimeout(function () {
+      if (S.leaving) return;
+      S.isHost = false; S.migrating = true; S.reconnecting = true;
+      S.viewerConns.clear();
+      var old = S.peer;
+      if (old) { try { old.destroy(); } catch (e) {} }
+      createPeer(null, function () { scheduleReconnect(true); });
+    }, 350);
+  }
+
   function grantTakeover(peerId, name) {
     // Anyone may take over; one sharer at a time. Previous sharer is
     // told via the sharer broadcast and stops their tracks/calls.
@@ -1345,10 +2238,16 @@ table.dash th{color:var(--muted);font-weight:600}
   function setSharer(peerId, name, announce) {
     var prev = S.sharerId;
     S.sharerId = peerId; S.sharerName = name;
+    if (S.mode !== 'hostless') {
+      S.sharers = peerId ? new Map([[peerId, name]]) : new Map();
+    }
     if (prev === S.myId && peerId !== S.myId) stopLocalSharing(false);
     if (!peerId) clearStage();
     if (!peerId && S.isHost && S.pause.paused) hostResume('sharing-stopped', '');
-    if (announce && S.isHost) broadcast({ type: 'sharer', sharerId: peerId, sharerName: name });
+    if (announce && S.isHost) {
+      broadcast({ type: 'sharer', sharerId: peerId, sharerName: name });
+      broadcastSharers();
+    }
     if (peerId) systemMsg(tr('nowSharing', { name: name }));
     else if (prev) systemMsg(tr('sharingStopped'));
     renderRoomState(); renderDashboard();
@@ -1360,36 +2259,57 @@ table.dash th{color:var(--muted);font-weight:600}
     $('landing').hidden = true;
     $('room').hidden = false;
     $('copyCode').textContent = tr('roomChip', { code: S.code });
-    $('roleBadge').textContent = tr(S.isHost ? 'host' : 'viewer');
-    $('dashboardBtn').hidden = !S.isHost;
+    $('roleBadge').textContent = S.mode === 'hostless' ? tr('hostlessBadge') : tr(S.isHost ? 'host' : 'viewer');
+    $('dashboardBtn').hidden = !(S.isHost || S.mode === 'hostless');
+    $('requestHostBtn').hidden = S.isHost || S.mode === 'hostless';
+    $('muteAllBtn').hidden = S.mode !== 'hostless';
     if (S.isHost) $('dashboardPanel').hidden = false;
-    renderRoomState(); renderMembers(); renderDashboard(); renderPause();
+    renderRoomTitle();
+    renderRoomState(); renderMembers(); renderDashboard(); renderPause(); renderTiles();
     if (S.pause.paused) freezeStage();
     startStatsLoops();
+    updateSharingIndicator();
   }
   function renderRoomState() {
-    var iShare = S.sharerId === S.myId && !!S.localStream;
+    var iShare = !!S.localStream && S.sharers.has(S.myId);
     $('shareBtn').hidden = iShare;
-    $('shareBtn').textContent = tr(S.sharerId && S.sharerId !== S.myId ? 'takeOver' : 'shareScreen');
+    $('shareBtn').textContent = tr(S.mode !== 'hostless' && S.sharerId && S.sharerId !== S.myId ? 'takeOver' : 'shareScreen');
     $('stopShareBtn').hidden = !iShare;
-    $('sharerBadge').textContent = S.sharerId
-      ? (S.sharerId === S.myId ? tr('sharingYou') : tr('sharingName', { name: S.sharerName }))
-      : tr('nobodySharing');
-    $('stageEmpty').hidden = !!S.sharerId;
+    if (S.mode === 'hostless' && S.sharers.size > 1) {
+      $('sharerBadge').textContent = tr('bandwidthWarn', { n: S.sharers.size }).split('—')[0].trim();
+    } else {
+      $('sharerBadge').textContent = S.sharerId
+        ? (S.sharerId === S.myId ? tr('sharingYou') : tr('sharingName', { name: S.sharerName }))
+        : tr('nobodySharing');
+    }
+    var warn = $('bandwidthWarn');
+    if (S.mode === 'hostless' && S.sharers.size > 1) {
+      warn.textContent = tr('bandwidthWarn', { n: S.sharers.size });
+      warn.hidden = false;
+    } else warn.hidden = true;
+    $('stageEmpty').hidden = S.sharers.size > 0;
     $('stageEmptyText').textContent = S.members.size <= 1
       ? tr('waitingFriends', { code: S.code }) : tr('waitingShare');
-    renderMembers(); updateUploadNote(); renderPause();
+    renderMembers(); updateUploadNote(); renderPause(); updateSharingIndicator();
   }
   function renderMembers() {
     var wrap = $('members'); wrap.innerHTML = '';
     S.members.forEach(function (m) {
       var d = document.createElement('span');
-      d.className = 'member' + (m.id === S.sharerId ? ' sharing' : '');
+      d.className = 'member' + (S.sharers.has(m.id) ? ' sharing' : '');
       d.textContent = m.name + (m.id === S.myId ? ' (' + tr('you') + ')' : '');
       var tag = document.createElement('span'); tag.className = 'tag';
-      tag.textContent = tr(m.id === S.sharerId ? 'tagSharing' : (m.isHost ? 'tagHost' : 'tagViewer'));
+      tag.textContent = tr(S.sharers.has(m.id) ? 'tagSharing'
+        : (S.mode === 'hostless' ? 'tagViewer' : (m.isHost ? 'tagHost' : 'tagViewer')));
       d.appendChild(tag);
-      if (S.isHost && m.id !== S.myId) {
+      if (S.isHost && m.id !== S.myId && S.mode !== 'hostless') {
+        var hb = document.createElement('button');
+        hb.className = 'make-host'; hb.textContent = '👑';
+        hb.title = tr('makeHostTitle', { name: m.name });
+        hb.addEventListener('click', function () { transferHost(m.id); });
+        d.appendChild(hb);
+      }
+      if (S.isHost && m.id !== S.myId && S.mode !== 'hostless') {
         var kb = document.createElement('button');
         kb.className = 'kick'; kb.textContent = '✕'; kb.title = tr('kickTitle', { name: m.name });
         kb.addEventListener('click', function () { hostKick(m.id); });
@@ -1400,12 +2320,16 @@ table.dash th{color:var(--muted);font-weight:600}
   }
   function clearStage() {
     var v = $('stageVideo');
-    if (S.sharerId !== S.myId) { v.srcObject = null; }
+    if (!S.sharers.has(S.myId)) { v.srcObject = null; }
     $('hudStats').textContent = '';
     $('unmuteBtn').hidden = true;
+    renderTiles();
     renderRoomState();
   }
-  function showStream(stream, mine) {
+  function showStream(stream, mine, peerId) {
+    if (peerId) S.streams.set(peerId, stream);
+    else if (mine) S.streams.set(S.myId, stream);
+    if (S.mode === 'hostless') { renderTiles(); return; }
     var v = $('stageVideo');
     v.srcObject = stream;
     v.muted = !!mine || settings.volume === 0;
@@ -1418,10 +2342,135 @@ table.dash th{color:var(--muted);font-weight:600}
     if (S.pause.paused) setTimeout(freezeStage, 350);
   }
 
+  /* Hostless grid: one tile per sharer; click to pin/focus (focused
+     tile large, others in a strip), per-stream volume + mute. */
+  function renderTiles() {
+    var grid = $('multiGrid');
+    if (!grid) return;
+    var hostless = S.mode === 'hostless' && S.sharers.size > 0;
+    grid.hidden = !hostless;
+    $('stageVideo').style.visibility = hostless ? 'hidden' : '';
+    if (!hostless) { grid.innerHTML = ''; return; }
+    var focusId = focusedSharerId();
+    grid.className = S.pinnedId ? 'pinned' : ('cols' + Math.min(5, S.sharers.size));
+    // Remove stale tiles
+    Array.from(grid.children).forEach(function (tile) {
+      if (!S.sharers.has(tile.dataset.peer)) tile.remove();
+    });
+    S.sharers.forEach(function (name, peerId) {
+      var tile = grid.querySelector('[data-peer="' + peerId + '"]');
+      if (!tile) {
+        tile = document.createElement('div');
+        tile.className = 'tile'; tile.dataset.peer = peerId;
+        tile.innerHTML = '<video autoplay playsinline></video>' +
+          '<div class="tile-bar"><span class="tname"></span><span class="tstats"></span>' +
+          '<span class="spacer" style="flex:1"></span>' +
+          '<select class="tquality"></select>' +
+          '<button class="tpause" type="button">⏸</button>' +
+          '<button class="tmute" type="button"></button>' +
+          '<input class="tvol" type="range" min="0" max="100">' +
+          '<button class="tpin" type="button">📌</button></div>';
+        var qsel = tile.querySelector('.tquality');
+        QUALITY_PRESETS.forEach(function (pr) {
+          var o = document.createElement('option');
+          o.value = pr.key; o.textContent = presetLabel(pr);
+          qsel.appendChild(o);
+        });
+        qsel.value = S.streamQuality.get(peerId) || 'auto';
+        qsel.addEventListener('change', function () {
+          S.streamQuality.set(peerId, qsel.value);
+          S.streamPaused.delete(peerId);
+          sendQualityRequest(peerId);
+          renderTiles();
+        });
+        tile.querySelector('.tpause').addEventListener('click', function () {
+          if (S.streamPaused.has(peerId)) S.streamPaused.delete(peerId);
+          else S.streamPaused.add(peerId);
+          sendQualityRequest(peerId);
+          renderTiles();
+        });
+        grid.appendChild(tile);
+        tile.addEventListener('click', function (e) {
+          if (e.target.closest('.tile-bar')) return;
+          S.pinnedId = S.pinnedId === peerId ? '' : peerId;
+          sendAllQualityRequests();
+          renderTiles(); renderPause();
+        });
+        tile.querySelector('.tpin').addEventListener('click', function () {
+          S.pinnedId = S.pinnedId === peerId ? '' : peerId;
+          sendAllQualityRequests();
+          renderTiles(); renderPause();
+        });
+        tile.querySelector('.tvol').addEventListener('input', function (e) {
+          S.streamVol.set(peerId, parseInt(e.target.value, 10));
+          applyTileVolume(tile, peerId);
+        });
+        tile.querySelector('.tmute').addEventListener('click', function () {
+          var cur = S.streamVol.has(peerId) ? S.streamVol.get(peerId) : settings.volume;
+          S.streamVol.set(peerId, cur === 0 ? (settings.volume || 100) : 0);
+          applyTileVolume(tile, peerId);
+        });
+      }
+      tile.classList.toggle('focused', peerId === focusId);
+      tile.classList.toggle('paused-receiving', S.streamPaused.has(peerId));
+      var qs = tile.querySelector('.tquality');
+      qs.value = S.streamQuality.get(peerId) || 'auto';
+      Array.from(qs.options).forEach(function (o) {
+        o.textContent = presetLabel(presetByKey(o.value));
+      });
+      qs.style.display = peerId === S.myId ? 'none' : '';
+      var pb = tile.querySelector('.tpause');
+      pb.textContent = S.streamPaused.has(peerId) ? '▶' : '⏸';
+      pb.title = tr(S.streamPaused.has(peerId) ? 'resumeReceiving' : 'pauseReceiving');
+      pb.style.display = peerId === S.myId ? 'none' : '';
+      updateTileStats(tile, peerId);
+      tile.querySelector('.tname').textContent =
+        name + (peerId === S.myId ? ' (' + tr('you') + ')' : '');
+      tile.querySelector('.tpin').title = tr(S.pinnedId === peerId ? 'unpinStream' : 'pinStream');
+      var video = tile.querySelector('video');
+      var stream = S.streams.get(peerId);
+      if (stream && video.srcObject !== stream) video.srcObject = stream;
+      applyTileVolume(tile, peerId);
+      if (S.pause.paused) { try { video.pause(); } catch (e) {} }
+      else if (video.paused && stream) video.play().catch(function () {});
+    });
+    $('stageEmpty').hidden = true;
+  }
+  function updateTileStats(tile, peerId) {
+    var el = tile.querySelector('.tstats');
+    if (!el) return;
+    if (peerId === S.myId) {
+      var sent = Object.values(S.mySentStats)[0];
+      el.textContent = sent ? fmtBitrate(sent.sentBps) : '';
+      return;
+    }
+    var st = S.inStats.get(peerId);
+    el.textContent = st && st.width
+      ? tr('streamStats', { rate: fmtBitrate(st.bps), res: st.width + '×' + st.height, fps: st.fps })
+      : (st ? fmtBitrate(st.bps) : '');
+  }
+  function applyTileVolume(tile, peerId) {
+    var video = tile.querySelector('video');
+    var vol = peerId === S.myId ? 0
+      : (S.streamVol.has(peerId) ? S.streamVol.get(peerId) : settings.volume);
+    video.muted = vol === 0;
+    video.volume = vol / 100;
+    tile.querySelector('.tvol').value = vol;
+    tile.querySelector('.tmute').textContent = vol === 0 ? '🔇' : '🔊';
+    tile.querySelector('.tmute').title = tr(vol === 0 ? 'unmuteStream' : 'muteStream');
+  }
+  function focusedVideoEl() {
+    if (S.mode === 'hostless') {
+      var tile = $('multiGrid').querySelector('[data-peer="' + focusedSharerId() + '"] video');
+      if (tile) return tile;
+    }
+    return $('stageVideo');
+  }
+
   function togglePanel(id) {
     ['qualityPanel', 'dashboardPanel', 'settingsPanel'].forEach(function (p) {
       if (p === id) $(p).hidden = !$(p).hidden;
-      else if (p !== 'dashboardPanel' || !S.isHost) $(p).hidden = true;
+      else if (p !== 'dashboardPanel' || !(S.isHost || S.mode === 'hostless')) $(p).hidden = true;
     });
   }
   function initRoomUi() {
@@ -1448,6 +2497,37 @@ table.dash th{color:var(--muted);font-weight:600}
       if (!p.hidden) $('chatInput').focus();
     });
     $('leaveBtn').addEventListener('click', function () { leaveRoom(false); });
+    $('muteAllBtn').addEventListener('click', function () {
+      S.allMuted = !S.allMuted;
+      S.sharers.forEach(function (_n, pid) {
+        if (pid !== S.myId) S.streamVol.set(pid, S.allMuted ? 0 : (settings.volume || 100));
+      });
+      $('muteAllBtn').textContent = tr(S.allMuted ? 'unmuteAll' : 'muteAll');
+      renderTiles();
+    });
+    $('requestHostBtn').addEventListener('click', function () {
+      sendToHost({ type: 'host-request' });
+      toast(tr('hostRequestSent'));
+    });
+    $('renameRoomBtn').addEventListener('click', function () {
+      var btn = $('renameRoomBtn');
+      var input = document.createElement('input');
+      input.maxLength = 40; input.value = displayRoomName();
+      input.style.width = '170px';
+      btn.replaceWith(input); input.focus(); input.select();
+      var done = false;
+      function commit(save) {
+        if (done) return; done = true;
+        if (save) setRoomName(input.value, false);
+        input.replaceWith(btn);
+        renderRoomTitle();
+      }
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') commit(true);
+        if (e.key === 'Escape') commit(false);
+      });
+      input.addEventListener('blur', function () { commit(true); });
+    });
     function pauseAction() {
       if (S.pause.paused) {
         var voted = !(S.pause.votes || []).includes(S.myId);
@@ -1458,16 +2538,26 @@ table.dash th{color:var(--muted);font-weight:600}
     }
     $('pauseBtn').addEventListener('click', pauseAction);
     $('voteBtn').addEventListener('click', pauseAction);
-    $('hostResumeBtn').addEventListener('click', function () { hostResume('host', S.myId); });
-    $('sourcePausedBtn').addEventListener('click', hostConfirmSource);
+    $('hostResumeBtn').addEventListener('click', function () {
+      if (S.isHost) hostResume('host', S.myId);
+      else sendToHost({ type: 'resume-request' });
+    });
+    $('sourcePausedBtn').addEventListener('click', function () {
+      if (S.isHost) hostConfirmSource();
+      else sendToHost({ type: 'source-confirmed' });
+    });
     $('contentTypeSelect').addEventListener('change', function () {
-      hostSetContentType($('contentTypeSelect').value);
+      if (S.isHost) hostSetContentType($('contentTypeSelect').value);
+      else if (S.mode === 'hostless') sendToHost({ type: 'content-type', contentType: $('contentTypeSelect').value });
     });
     $('pauseEnabledCheck').addEventListener('change', function () {
-      if (!S.isHost) return;
-      S.pause.enabled = $('pauseEnabledCheck').checked;
-      systemMsg(tr(S.pause.enabled ? 'hostEnabledPause' : 'hostDisabledPause'));
-      broadcastPause(null);
+      if (S.isHost) {
+        S.pause.enabled = $('pauseEnabledCheck').checked;
+        systemMsg(tr(S.pause.enabled ? 'hostEnabledPause' : 'hostDisabledPause'));
+        broadcastPause(null);
+      } else if (S.mode === 'hostless') {
+        sendToHost({ type: 'pause-enabled', enabled: $('pauseEnabledCheck').checked });
+      }
     });
     $('missedClose').addEventListener('click', function () { $('missedMarker').hidden = true; });
     $('unmuteBtn').addEventListener('click', function () {
@@ -1518,6 +2608,7 @@ table.dash th{color:var(--muted);font-weight:600}
 
   function requestShare() {
     if (S.pendingTakeover) return;
+    requestNotifyPermission();
     if (isElectron) openPicker();
     else captureBrowser().then(onCaptured).catch(captureError);
   }
@@ -1601,8 +2692,21 @@ table.dash th{color:var(--muted);font-weight:600}
     if (!stream.getAudioTracks().length && settings.audioOn) {
       toast(tr('noAudioCaptured'));
     }
-    showStream(stream, true);
-    if (S.isHost) {
+    S.streams.set(S.myId, stream);
+    showStream(stream, true, S.myId);
+    if (S.mode === 'hostless') {
+      if (S.isHost) {
+        S.sharers.set(S.myId, S.myName); syncMainSharer(); broadcastSharers();
+        systemMsg(tr('shareStarted', { name: S.myName }));
+        beginCallingEveryone();
+      } else {
+        S.pendingShare = true;
+        sendToHost({ type: 'share-start' });
+        setTimeout(function () {
+          if (S.pendingShare) { S.pendingShare = false; discardCapture(); renderRoomState(); }
+        }, 10000);
+      }
+    } else if (S.isHost) {
       setSharer(S.myId, S.myName, true);
       beginCallingEveryone();
     } else {
@@ -1624,20 +2728,30 @@ table.dash th{color:var(--muted);font-weight:600}
       S.localStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
       S.localStream = null;
     }
+    S.streams.delete(S.myId);
+    S.pendingShare = false;
   }
   function stopLocalSharing(announce) {
     S.outgoingCalls.forEach(function (call) { try { call.close(); } catch (e) {} });
     S.outgoingCalls.clear(); S.lastOut.clear(); S.mySentStats = {};
+    var wasSharing = S.sharers.has(S.myId);
     discardCapture();
     S.pendingTakeover = false;
-    if (S.sharerId === S.myId) {
+    if (S.mode === 'hostless') {
+      if (wasSharing) {
+        S.sharers.delete(S.myId); syncMainSharer();
+        if (S.isHost) { broadcastSharers(); systemMsg(tr('shareStoppedName', { name: S.myName })); }
+        else if (announce) sendToHost({ type: 'share-stop' });
+        if (!S.sharerId && S.isHost && S.pause.paused) hostResume('sharing-stopped', '');
+      }
+    } else if (S.sharerId === S.myId) {
       if (S.isHost) setSharer('', '', announce);
       else {
-        S.sharerId = ''; S.sharerName = '';
+        S.sharerId = ''; S.sharerName = ''; S.sharers.clear();
         if (announce) sendToHost({ type: 'stop-sharing' });
       }
     }
-    clearStage(); renderRoomState(); renderDashboard();
+    clearStage(); renderTiles(); renderRoomState(); renderDashboard(); updateSharingIndicator();
   }
 
   // ---------- media mesh (sharer -> everyone) ----------
@@ -1692,20 +2806,26 @@ table.dash th{color:var(--muted);font-weight:600}
     } catch (e) { /* SDP munge already applied */ }
   }
   function onIncomingCall(call) {
-    // Only the current sharer should be calling us; still answer so a
-    // takeover race resolves to the newest stream.
     call.answer(undefined, { sdpTransform: sdpTransform });
+    var peerId = call.peer;
+    var prev = S.incomingCalls.get(peerId);
+    if (prev && prev !== call) { try { prev.close(); } catch (e) {} }
+    S.incomingCalls.set(peerId, call);
     S.incomingCall = call;
     call.on('stream', function (stream) {
-      if (S.incomingCall !== call) return;
-      if (S.sharerId === S.myId) return; // I took over; ignore stale incoming
-      showStream(stream, false);
+      if (S.incomingCalls.get(peerId) !== call) return;
+      if (S.mode !== 'hostless' && S.sharerId === S.myId) return;
+      S.streams.set(peerId, stream);
+      showStream(stream, false, peerId);
       renderRoomState();
     });
     call.on('close', function () {
-      if (S.incomingCall === call) {
-        S.incomingCall = null;
-        if (S.sharerId !== S.myId) clearStage();
+      if (S.incomingCalls.get(peerId) === call) {
+        S.incomingCalls.delete(peerId);
+        if (!S.sharers.has(peerId)) S.streams.delete(peerId);
+        if (S.incomingCall === call) S.incomingCall = null;
+        renderTiles();
+        if (S.mode !== 'hostless' && S.sharerId !== S.myId) clearStage();
       }
     });
     call.on('error', function (err) { console.warn('incoming call error', err); });
@@ -1724,26 +2844,73 @@ table.dash th{color:var(--muted);font-weight:600}
     }
     if (vt.applyConstraints) vt.applyConstraints(c).catch(function () {});
   }
+
+  /* Effective preset for a stream I receive: my choice, capped low
+     for non-focused streams in focus mode, Off while pause-receiving. */
+  function effectivePreset(sharerId) {
+    if (S.streamPaused.has(sharerId)) return 'off';
+    var key = S.streamQuality.get(sharerId) || 'auto';
+    if (settings.focusLow && S.pinnedId && sharerId !== S.pinnedId && sharerId !== S.myId) {
+      var rank = QUALITY_PRESETS.findIndex(function (x) { return x.key === key; });
+      var lowRank = QUALITY_PRESETS.findIndex(function (x) { return x.key === '480p30'; });
+      if (rank < lowRank) return '480p30';
+    }
+    return key;
+  }
+  function sendQualityRequest(sharerId) {
+    if (!sharerId || sharerId === S.myId) return;
+    var preset = effectivePreset(sharerId);
+    if (S.isHost) {
+      var conn = S.viewerConns.get(sharerId);
+      if (conn && conn.open) conn.send({ type: 'quality-apply', preset: preset, from: S.myId });
+    } else {
+      sendToHost({ type: 'quality-request', sharerId: sharerId, preset: preset });
+    }
+  }
+  function sendAllQualityRequests() {
+    S.sharers.forEach(function (_n, pid) { sendQualityRequest(pid); });
+  }
+  function applyPeerQuality(receiverId, preset) {
+    S.peerQualityReq.set(receiverId, presetByKey(preset).key);
+    applyQuality();
+  }
+
   function applyQuality() {
     if (!S.localStream) return;
-    var bps = targetBps();
     var vt = S.localStream.getVideoTracks()[0];
     var trackH = vt && vt.getSettings ? (vt.getSettings().height || 0) : 0;
-    var scale = 1;
-    if (settings.resCap > 0 && trackH > settings.resCap) scale = trackH / settings.resCap;
-    S.outgoingCalls.forEach(function (call) {
+    S.outgoingCalls.forEach(function (call, peerId) {
       var pc = call.peerConnection; if (!pc) return;
+      var preset = presetByKey(S.peerQualityReq.get(peerId) || 'auto');
+      var bps, targetH, fps;
+      if (preset.key === 'auto') {
+        // Per-viewer auto: this viewer's own adapted bitrate.
+        bps = Math.min(S.autoBpsByPeer.get(peerId) || S.autoBps, ceilingBps());
+        targetH = settings.resCap; fps = settings.fpsCap;
+      } else if (preset.key === 'source') {
+        // Source: original quality up to 50 Mb/s, but never below the
+        // sharer's own ceiling setting if they set it higher than 20.
+        bps = Math.min(50000000, Math.max(ceilingBps(), 20000000));
+        targetH = settings.resCap; fps = Math.min(preset.fps, settings.fpsCap);
+      } else {
+        bps = preset.bps;
+        targetH = preset.h; fps = Math.min(preset.fps || settings.fpsCap, settings.fpsCap);
+      }
+      var scale = 1;
+      if (targetH > 0 && trackH > targetH) scale = trackH / targetH;
       pc.getSenders().forEach(function (sender) {
         if (!sender.track) return;
         var params = sender.getParameters();
         if (!params.encodings || !params.encodings.length) params.encodings = [{}];
         if (sender.track.kind === 'video') {
-          params.encodings[0].maxBitrate = bps;
-          params.encodings[0].maxFramerate = settings.fpsCap;
+          params.encodings[0].active = preset.key !== 'off' && preset.key !== 'audio';
+          params.encodings[0].maxBitrate = Math.max(1000, bps);
+          params.encodings[0].maxFramerate = fps || settings.fpsCap;
           params.encodings[0].scaleResolutionDownBy = scale;
           params.degradationPreference = settings.hint === 'motion'
             ? 'maintain-framerate' : 'maintain-resolution';
         } else if (sender.track.kind === 'audio') {
+          params.encodings[0].active = preset.key !== 'off';
           params.encodings[0].maxBitrate = settings.audioKbps * 1000;
         }
         sender.setParameters(params).catch(function () {});
@@ -1771,7 +2938,7 @@ table.dash th{color:var(--muted);font-weight:600}
   function collectStats() {
     if (!S.joined) return;
     // Sharer side: per-viewer outbound stats.
-    if (S.sharerId === S.myId && S.outgoingCalls.size) {
+    if (S.sharers.has(S.myId) && S.outgoingCalls.size) {
       var perViewer = {};
       var jobs = [];
       S.outgoingCalls.forEach(function (call, peerId) {
@@ -1817,23 +2984,24 @@ table.dash th{color:var(--muted);font-weight:600}
             codec: first.codec ? ' · ' + first.codec : '' });
         }
         if (!S.isHost) sendToHost({ type: 'sharer-stats', perViewer: perViewer });
-        if (S.isHost) renderDashboard();
+        if (S.isHost) { renderDashboard(); relayStats(); }
       });
     }
-    // Viewer side: inbound stats reported to the host.
-    if (S.sharerId && S.sharerId !== S.myId && S.incomingCall && S.incomingCall.peerConnection) {
-      var pc2 = S.incomingCall.peerConnection;
-      if (pc2.getStats) pc2.getStats().then(function (report) {
+    // Inbound stats for every incoming stream (tile actuals + focused report).
+    S.incomingCalls.forEach(function (call, peerId) {
+      var pc2 = call.peerConnection;
+      if (!pc2 || !pc2.getStats) return;
+      pc2.getStats().then(function (report) {
         var sample = { state: pcState(pc2), recvBps: null, jitterMs: null,
           lossPct: null, dropped: 0, freezes: 0, width: 0, height: 0, fps: 0, jitterBufferMs: null };
         report.forEach(function (st) {
           if (st.type === 'inbound-rtp' && (st.kind === 'video' || st.mediaType === 'video')) {
             var now = st.timestamp || Date.now();
-            var prev = S.lastIn;
+            var prev = S.lastInByPeer.get(peerId);
             if (prev && now > prev.ts && st.bytesReceived >= prev.bytes) {
               sample.recvBps = (st.bytesReceived - prev.bytes) * 8 * 1000 / (now - prev.ts);
             }
-            S.lastIn = { bytes: st.bytesReceived || 0, ts: now };
+            S.lastInByPeer.set(peerId, { bytes: st.bytesReceived || 0, ts: now });
             sample.dropped = st.framesDropped || 0;
             sample.freezes = st.freezeCount || 0;
             sample.width = st.frameWidth || 0; sample.height = st.frameHeight || 0;
@@ -1847,30 +3015,38 @@ table.dash th{color:var(--muted);font-weight:600}
             }
           }
         });
-        $('hudStats').textContent = tr('receivingHud', { rate: fmtBitrate(sample.recvBps),
-          res: sample.width ? ' · ' + sample.width + '×' + sample.height + '@' + sample.fps : '' });
-        if (S.isHost) {
-          S.viewerReports.set(S.myId, Object.assign({ at: Date.now() }, sample));
-          renderDashboard();
-        } else {
-          sendToHost({ type: 'viewer-stats', stats: sample });
+        S.inStats.set(peerId, { bps: sample.recvBps, width: sample.width,
+          height: sample.height, fps: sample.fps });
+        var tile = $('multiGrid').querySelector('[data-peer="' + peerId + '"]');
+        if (tile) updateTileStats(tile, peerId);
+        if (peerId === focusedSharerId()) {
+          $('hudStats').textContent = tr('receivingHud', { rate: fmtBitrate(sample.recvBps),
+            res: sample.width ? ' · ' + sample.width + '×' + sample.height + '@' + sample.fps : '' });
+          if (S.isHost) {
+            S.viewerReports.set(S.myId, Object.assign({ at: Date.now() }, sample));
+            renderDashboard(); relayStats();
+          } else {
+            sendToHost({ type: 'viewer-stats', stats: sample });
+          }
         }
       }).catch(function () {});
-    }
+    });
   }
 
   function autoAdapt() {
-    if (!settings.auto || S.sharerId !== S.myId || !S.outgoingCalls.size) return;
-    var worst = null;
-    Object.values(S.mySentStats).forEach(function (s) {
-      var score = (s.lossPct || 0) * 10 + (s.rttMs || 0) / 50;
-      if (!worst || score > worst.score) worst = { lossPct: s.lossPct, rttMs: s.rttMs, score: score };
+    if (!settings.auto || !S.sharers.has(S.myId) || !S.outgoingCalls.size) return;
+    var changed = false;
+    // Each viewer adapts independently — a slow viewer never drags others.
+    Object.keys(S.mySentStats).forEach(function (peerId) {
+      var sample = S.mySentStats[peerId];
+      var cur = S.autoBpsByPeer.get(peerId) || S.autoBps;
+      var next = nextAutoBitrate(cur, sample, ceilingBps());
+      if (Math.abs(next - cur) / cur > 0.04) {
+        S.autoBpsByPeer.set(peerId, next);
+        changed = true;
+      }
     });
-    var next = nextAutoBitrate(S.autoBps, worst, ceilingBps());
-    if (Math.abs(next - S.autoBps) / S.autoBps > 0.04) {
-      S.autoBps = next;
-      applyQuality();
-    }
+    if (changed) applyQuality();
   }
 
   function stateClass(state, lossPct, rttMs) {
@@ -1885,15 +3061,18 @@ table.dash th{color:var(--muted);font-weight:600}
     return v == null || !isFinite(v) ? '—' : v.toFixed(digits == null ? 0 : digits) + (suffix || '');
   }
   function renderDashboard() {
-    if (!S.isHost) return;
+    if (!S.isHost && S.mode !== 'hostless') return;
     var body = $('dashboardBody'); if (!body) return;
-    var sent = S.sharerId === S.myId ? S.mySentStats
-      : (S.sharerReport && S.sharerReport.from === S.sharerId ? S.sharerReport.perViewer : {});
+    var sent = S.sharers.has(S.myId) && S.sharerId === S.myId ? S.mySentStats
+      : (S.sharerReport && S.sharerReport.from === S.sharerId ? S.sharerReport.perViewer
+        : (S.relayReports && S.relayReports.sharerReport ? S.relayReports.sharerReport.perViewer : {}));
+    var reports = S.isHost ? S.viewerReports
+      : (S.relayReports ? S.relayReports.viewerReports : S.viewerReports);
     var rows = [];
     S.members.forEach(function (m) {
       if (m.id === S.sharerId) return; // dashboard rows are the receivers
       var s = sent[m.id] || {};
-      var r = S.viewerReports.get(m.id) || {};
+      var r = reports.get(m.id) || {};
       var state = s.state || r.state || (S.sharerId ? 'waiting' : '—');
       var loss = s.lossPct != null ? s.lossPct : r.lossPct;
       var jitter = s.jitterMs != null ? s.jitterMs : r.jitterMs;
@@ -1924,28 +3103,50 @@ table.dash th{color:var(--muted);font-weight:600}
   // ---------- leave / teardown ----------
   function teardownPeer() {
     stopStatsLoops();
+    if (S.reconnectTimer) { clearTimeout(S.reconnectTimer); S.reconnectTimer = null; }
+    if (S.electionTimer) { clearTimeout(S.electionTimer); S.electionTimer = null; }
     if (S.peer) { try { S.peer.destroy(); } catch (e) {} S.peer = null; }
-    S.joined = false;
+    S.joined = false; S.connecting = false;
+    updateSharingIndicator();
   }
   function leaveRoom(silent) {
+    // Hostless coordinator leaving with others present: hand coordination
+    // to the next member first, then leave as a viewer (room persists).
+    if (S.isHost && S.mode === 'hostless' && S.members.size > 1 && !silent) {
+      var next = Array.from(S.members.values()).find(function (m) { return m.id !== S.myId; });
+      if (next) {
+        transferHost(next.id);
+        toast(tr('coordinatorMoved'));
+        setTimeout(function () { leaveRoom(false); }, 2600);
+        return;
+      }
+    }
     S.leaving = true;
     try {
-      if (S.isHost) broadcast({ type: 'sharer', sharerId: '', sharerName: '' });
+      if (S.isHost) broadcast({ type: 'room-closed' });
       else sendToHost({ type: 'leave' });
     } catch (e) {}
     stopLocalSharing(false);
     if (S.incomingCall) { try { S.incomingCall.close(); } catch (e) {} S.incomingCall = null; }
     teardownPeer();
     S.members.clear(); S.viewerConns.clear(); S.viewerReports.clear();
+    S.sharers.clear(); S.streams.clear(); S.incomingCalls.clear(); S.pinnedId = '';
+    S.migrating = false; S.reconnecting = false; S.pendingHostState = null;
     S.hostConn = null; S.sharerId = ''; S.sharerName = ''; S.myId = '';
     S.pause = { paused: false, byId: '', byName: '', at: 0, votes: [], contentType: 'video', enabled: true, latencyMs: 300, sourceConfirmed: false, confirmedGoBackSec: 0 };
     S.pauseVotes.clear();
+    pauseAlertDismissedFor = 0;
     if (S.pauseTick) { clearInterval(S.pauseTick); S.pauseTick = null; }
     $('pauseOverlay').hidden = true; $('freezeCanvas').hidden = true; $('missedMarker').hidden = true;
     $('room').hidden = true;
     $('landing').hidden = false;
     $('chatLog').innerHTML = '';
     $('stageVideo').srcObject = null;
+    $('multiGrid').hidden = true; $('multiGrid').innerHTML = '';
+    $('bandwidthWarn').hidden = true;
+    document.title = baseTitle;
+    renderHistory();
+    updateSharingIndicator();
     if (!silent) toast(tr('leftRoom'));
     S.leaving = false;
   }
@@ -1956,8 +3157,26 @@ table.dash th{color:var(--muted);font-weight:600}
   initRoomUi();
   applyI18n();
   window.addEventListener('beforeunload', function () {
-    try { if (!S.isHost) sendToHost({ type: 'leave' }); } catch (e) {}
+    try {
+      if (!S.isHost) sendToHost({ type: 'leave' });
+      else if (S.mode === 'hostless' && S.members.size > 1) {
+        broadcast({ type: 'host-migrating', newHostName: '' });
+      } else if (S.isHost) broadcast({ type: 'room-closed' });
+    } catch (e) {}
   });
+  if (isElectron && window.screenRoomDesktop.onPillStop) {
+    window.screenRoomDesktop.onPillStop(function () { stopLocalSharing(true); });
+  }
+  if (isElectron && window.screenRoomDesktop.onPillResume) {
+    window.screenRoomDesktop.onPillResume(function () {
+      if (!S.pause.paused) return;
+      if (S.isHost) hostResume('host', S.myId);
+      else sendToHost({ type: 'resume-request' });
+    });
+  }
+  if (isElectron && window.screenRoomDesktop.onPillDismiss) {
+    window.screenRoomDesktop.onPillDismiss(function () { dismissPauseAlert(); });
+  }
 })();
 
 </script>
