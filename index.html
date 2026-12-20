@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ScreenRoom</title>
-<!-- ScreenRoom 1.1.1 standalone: open in any modern browser to host or join. PeerJS loads from CDN; everything else is in this file. -->
+<!-- ScreenRoom 1.1.2 standalone: open in any modern browser to host or join. PeerJS loads from CDN; everything else is in this file. -->
 <style>
 *{box-sizing:border-box}
 :root{--radius:14px;--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -152,6 +152,8 @@ table.dash th{color:var(--muted);font-weight:600}
 .tile-bar button{background:rgba(255,255,255,.14);color:#eee;border:0;border-radius:6px;padding:2px 7px}
 #bandwidthWarn{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:6;background:rgba(0,0,0,.72);color:#ffd97a;border:1px solid #ffd97a;border-radius:999px;padding:5px 12px;font-size:12.5px;max-width:92%;text-align:center}
 #bandwidthWarn[hidden]{display:none}
+#resumeShareBanner{position:absolute;left:50%;transform:translateX(-50%);bottom:56px;z-index:7;display:flex;gap:8px;align-items:center;background:var(--panel);color:var(--text);border:1px solid var(--accent);border-radius:12px;padding:9px 12px;font-size:13px;max-width:min(94%,640px);text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+#resumeShareBanner[hidden]{display:none}
 
 .tile-bar{flex-wrap:wrap}
 .tile-bar .tmute{font-size:17px;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.2)}
@@ -266,6 +268,11 @@ table.dash th{color:var(--muted);font-weight:600}
               <div id="pauseAhead" class="pause-ahead" hidden></div>
               <div id="voteMeta" class="hint"></div>
             </div>
+          </div>
+          <div id="resumeShareBanner" hidden>
+            <span data-i18n="resumeSharingHint">You were sharing before the refresh — one tap to pick the screen again.</span>
+            <button id="resumeShareBtn" class="primary small" data-i18n="resumeSharing">▶ Click to resume sharing</button>
+            <button id="resumeShareDismiss" class="ghost-btn small" data-i18n="pillDismiss">Dismiss</button>
           </div>
           <div id="missedMarker" hidden><span id="missedText"></span><button id="missedClose" class="ghost-btn small">✕</button></div>
           <button id="unmuteBtn" class="primary" hidden data-i18n="tapSound">🔊 Tap for sound</button>
@@ -665,6 +672,14 @@ table.dash th{color:var(--muted);font-weight:600}
       pillResume: '▶ Resume', pillDismiss: 'Dismiss',
       pauseNotifyTitle: '⏸ ScreenRoom paused',
       pauseNotifyBody: '{name} paused — go back ~{sec}s and pause your source.',
+      rejoiningRoom: 'Rejoining room {code}…',
+      rejoinedRoom: 'Back in room {code}.',
+      roomGone: 'That room is no longer open. You were returned to the lobby; the room is saved in Recent rooms.',
+      rejoinFailed: 'Could not rejoin room {code}. You were returned to the lobby; the room is saved in Recent rooms.',
+      returnedLobby: 'You were returned to the lobby; the room is saved in Recent rooms.',
+      rejoinAsViewer: 'The room is now hosted by someone else — joining as a viewer…',
+      resumeSharing: '▶ Click to resume sharing',
+      resumeSharingHint: 'You were sharing before the refresh — one tap to pick the screen again.',
     },
     'zh-HK': {
       tagline: '一齊睇片。一個畫面，最多 4 位朋友，任何人都可以接手分享。',
@@ -807,6 +822,14 @@ table.dash th{color:var(--muted);font-weight:600}
       pillResume: '▶ 繼續', pillDismiss: '忽略',
       pauseNotifyTitle: '⏸ ScreenRoom 已暫停',
       pauseNotifyBody: '{name} 已暫停 — 請倒回約 {sec} 秒並暫停你的來源。',
+      rejoiningRoom: '正在重新加入房間 {code}…',
+      rejoinedRoom: '已返回房間 {code}。',
+      roomGone: '該房間已不再開啟。你已返回大堂；房間已儲存在最近房間。',
+      rejoinFailed: '無法重新加入房間 {code}。你已返回大堂；房間已儲存在最近房間。',
+      returnedLobby: '你已返回大堂；房間已儲存在最近房間。',
+      rejoinAsViewer: '房間現由其他人主持 — 正在以觀眾身分加入…',
+      resumeSharing: '▶ 按下恢復分享',
+      resumeSharingHint: '你在重新整理前正在分享 — 按一下重新選擇畫面。',
     },
   };
   var THEME_NAMES_ZH = { cinema: '影院深色', honey: '蜜糖牛油', midnight: '午夜藍',
@@ -902,6 +925,9 @@ table.dash th{color:var(--muted);font-weight:600}
     autoBpsByPeer: new Map(),   // receiver peerId -> auto bitrate (per-viewer)
     inStats: new Map(),         // sharer peerId -> {bps,width,height,fps}
     lastInByPeer: new Map(), allMuted: false,
+    // v1.1.2: refresh-proof session / auto-rejoin
+    autoRejoining: false, autoRejoinDeadline: 0, autoHostReclaimUntil: 0,
+    resumeSharingPending: false, explicitLeave: false,
   };
   try {
     S.clientId = localStorage.getItem('screenroom-client-id') || '';
@@ -1037,12 +1063,134 @@ table.dash th{color:var(--muted);font-weight:600}
       S.customRoomName = name;
     }
     recordHistory(S.isHost ? 'host' : 'viewer');
+    saveActiveSession();
     renderRoomTitle();
   }
   function renderRoomTitle() {
     var name = displayRoomName();
     $('roomTitle').textContent = name || 'ScreenRoom';
     updateSharingIndicator();
+  }
+
+  // ---------- refresh-proof active session (v1.1.2) ----------
+  /* Persist the active room so a page refresh / app reload rejoins the
+     same room automatically. Room details live in localStorage; the
+     password lives ONLY in sessionStorage (survives a same-tab refresh,
+     gone when the tab/app session ends) — never in localStorage/history. */
+  var SESSION_KEY = 'screenroom-active-session-v1';
+  var SESSION_PW_KEY = 'screenroom-active-password-v1';
+  var SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+  var lastSessionJson = '';
+  var autoRejoinTimer = null;
+  function saveActiveSession() {
+    if (S.explicitLeave || S.leaving) return;
+    if (!S.code || (!S.joined && !S.autoRejoining)) return;
+    var core = { code: S.code, roomName: S.roomName, customRoomName: S.customRoomName,
+      name: S.myName, role: S.isHost ? 'host' : 'viewer', mode: S.mode,
+      contentType: S.pause.contentType,
+      wasSharing: !!(S.resumeSharingPending || iAmSharing()) };
+    var json = JSON.stringify(core);
+    try {
+      var prev = null;
+      try { prev = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) {}
+      if (json !== lastSessionJson || !prev ||
+          Date.now() - (prev.savedAt || 0) > 60 * 60 * 1000) {
+        core.savedAt = Date.now();
+        localStorage.setItem(SESSION_KEY, JSON.stringify(core));
+        lastSessionJson = json;
+      }
+      if (S.password) sessionStorage.setItem(SESSION_PW_KEY, S.password);
+      else sessionStorage.removeItem(SESSION_PW_KEY);
+    } catch (e) {}
+  }
+  function clearActiveSession() {
+    lastSessionJson = '';
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(SESSION_PW_KEY); } catch (e) {}
+  }
+  function loadActiveSession() {
+    try {
+      var s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+      if (!s || !s.code || normalizeCode(s.code).length < 4) return null;
+      if (!s.savedAt || Date.now() - s.savedAt > SESSION_TTL_MS) {
+        clearActiveSession(); return null;
+      }
+      s.code = normalizeCode(s.code);
+      try { s.password = sessionStorage.getItem(SESSION_PW_KEY) || ''; }
+      catch (e) { s.password = ''; }
+      return s;
+    } catch (e) { return null; }
+  }
+  function showRejoiningState() {
+    $('landing').hidden = true;
+    $('room').hidden = false;
+    $('copyCode').textContent = tr('roomChip', { code: S.code });
+    $('roleBadge').textContent = S.mode === 'hostless' ? tr('hostlessBadge')
+      : tr(S.isHost ? 'host' : 'viewer');
+    $('dashboardBtn').hidden = true;
+    $('requestHostBtn').hidden = true;
+    $('shareBtn').hidden = true;
+    $('stopShareBtn').hidden = true;
+    $('stageEmpty').hidden = false;
+    $('stageEmptyText').textContent = tr('rejoiningRoom', { code: S.code });
+    $('emptyShareBtn').hidden = true;
+    renderRoomTitle();
+  }
+  function finishAutoRejoin() {
+    if (!S.autoRejoining) return;
+    S.autoRejoining = false;
+    if (autoRejoinTimer) { clearTimeout(autoRejoinTimer); autoRejoinTimer = null; }
+    toast(tr('rejoinedRoom', { code: S.code }));
+    systemMsg(tr('rejoinedRoom', { code: S.code }));
+  }
+  /* Auto-rejoin failed (room gone / rejected / timed out): clear the
+     saved session, keep a Recent-rooms entry, back to the lobby with a
+     clear message and the join form prefilled for a manual retry. */
+  function failAutoRejoin(msg) {
+    if (!S.autoRejoining) return false;
+    S.autoRejoining = false;
+    S.explicitLeave = true; // stop render paths resurrecting the session
+    if (autoRejoinTimer) { clearTimeout(autoRejoinTimer); autoRejoinTimer = null; }
+    recordHistory(S.isHost ? 'host' : 'viewer');
+    clearActiveSession();
+    S.resumeSharingPending = false;
+    S.leaving = true;
+    teardownPeer();
+    S.members.clear(); S.viewerConns.clear(); S.sharers.clear();
+    S.migrating = false; S.reconnecting = false; S.hostConn = null;
+    $('room').hidden = true;
+    $('landing').hidden = false;
+    $('joinCode').value = S.code;
+    if (S.myName) $('joinName').value = S.myName;
+    renderHistory();
+    landingError(msg);
+    toast(msg);
+    S.leaving = false;
+    return true;
+  }
+  function armAutoRejoinDeadline() {
+    if (autoRejoinTimer) clearTimeout(autoRejoinTimer);
+    autoRejoinTimer = setTimeout(function () {
+      autoRejoinTimer = null;
+      if (!S.autoRejoining || S.joined) return;
+      failAutoRejoin(tr(S.isHost ? 'rejoinFailed' : 'roomGone', { code: S.code }));
+    }, Math.max(1000, S.autoRejoinDeadline - Date.now()));
+  }
+  function maybeAutoRejoin() {
+    var s = loadActiveSession();
+    if (!s) return;
+    var param = new URLSearchParams(location.search).get('room');
+    if (param && normalizeCode(param) !== s.code) return; // explicit invite wins
+    startRoom({ host: s.role === 'host', code: s.code, password: s.password || '',
+      name: s.name || settings.name || (s.role === 'host' ? 'Host' : 'Guest'),
+      roomName: s.roomName || '', customRoomName: s.customRoomName || '',
+      mode: s.mode || 'classic', contentType: s.contentType || 'video',
+      wasSharing: !!s.wasSharing, resume: true });
+  }
+  function renderResumeSharePrompt() {
+    var el = $('resumeShareBanner');
+    if (!el) return;
+    el.hidden = !(S.joined && S.resumeSharingPending && !S.localStream);
   }
 
   // ---------- sharing indicator: pill / title / favicon / flash ----------
@@ -1339,16 +1487,33 @@ table.dash th{color:var(--muted);font-weight:600}
 
   function startRoom(opts) {
     landingError('');
+    S.explicitLeave = false;
+    if (!opts.resume) clearActiveSession(); // manual start supersedes any saved session
     S.isHost = opts.host; S.code = opts.code; S.password = opts.password || '';
     S.myName = opts.name; S.leaving = false; S.joined = false;
     S.roomName = (opts.roomName || '').slice(0, 40);
     S.customRoomName = (opts.customRoomName || '').slice(0, 40);
     S.mode = opts.mode === 'hostless' ? 'hostless' : 'classic';
+    if (opts.contentType) S.pause.contentType = opts.contentType === 'game' ? 'game' : 'video';
     S.hostClosed = false; S.kicked = false; S.migrating = false;
-    S.reconnecting = false; S.pendingHostState = null;
+    S.pendingHostState = null;
+    S.autoRejoining = !!opts.resume;
+    S.resumeSharingPending = !!opts.wasSharing;
+    S.autoRejoinDeadline = Date.now() + 25000;
+    S.autoHostReclaimUntil = Date.now() + 9000;
+    // Viewer auto-rejoin retries through the host's own refresh window.
+    S.reconnecting = !!(opts.resume && !opts.host);
+    S.reconnectDelay = 1200;
     S.sharers.clear(); S.streams.clear(); S.incomingCalls.clear(); S.pinnedId = '';
     settings.name = opts.name; saveSettings();
-    toast(tr(opts.host ? 'creatingRoom' : 'joiningRoom'));
+    if (S.autoRejoining) {
+      showRejoiningState();
+      toast(tr('rejoiningRoom', { code: S.code }));
+      armAutoRejoinDeadline();
+      saveActiveSession();
+    } else {
+      toast(tr(opts.host ? 'creatingRoom' : 'joiningRoom'));
+    }
     createPeer(opts.host ? hostPeerId(opts.code) : null, function () {
       if (S.isHost) becomeHostLocal(true);
       else connectToHost();
@@ -1376,7 +1541,22 @@ table.dash th{color:var(--muted);font-weight:600}
       if (S.peer !== peer) return;
       var type = err && err.type;
       if (type === 'unavailable-id') {
-        if (S.migrating || S.pendingHostState || (S.isHost && S.joined)) {
+        if (S.autoRejoining && S.isHost && !S.joined) {
+          if (Date.now() < S.autoHostReclaimUntil) {
+            // Our pre-refresh registration may still be lingering: retry.
+            setTimeout(function () {
+              if (!S.leaving && S.autoRejoining && S.peer === peer) {
+                createPeer(hostPeerId(S.code), onOpen);
+              }
+            }, 1500);
+          } else {
+            // Someone else now hosts this code (e.g. hostless coordinator
+            // migrated while we refreshed): join them as a viewer instead.
+            toast(tr('rejoinAsViewer'));
+            S.isHost = false; S.reconnecting = true;
+            createPeer(null, function () { connectToHost(); });
+          }
+        } else if (S.migrating || S.pendingHostState || (S.isHost && S.joined)) {
           // Old registration may linger briefly during migration/resume.
           setTimeout(function () {
             if (!S.leaving && S.peer === peer) createPeer(hostPeerId(S.code), onOpen);
@@ -1386,22 +1566,28 @@ table.dash th{color:var(--muted);font-weight:600}
           teardownPeer();
         }
       } else if (type === 'peer-unavailable') {
-        if (!S.joined && !S.reconnecting && !S.migrating) {
+        if (S.autoRejoining && !S.joined && !S.isHost) {
+          // Host may still be refreshing: keep retrying until the deadline.
+          S.reconnecting = true;
+          scheduleReconnect();
+        } else if (!S.joined && !S.reconnecting && !S.migrating) {
           landingError(tr('roomNotFound')); teardownPeer();
         } else if (S.reconnecting || S.migrating) {
           scheduleReconnect();
         }
       } else if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed') {
-        if (S.joined || S.migrating) {
-          toast(tr('signalingHiccup'));
+        if (S.joined || S.migrating || S.autoRejoining) {
+          if (S.joined) toast(tr('signalingHiccup'));
           schedulePeerResume(opened);
         } else { landingError(tr('signalingDown')); teardownPeer(); }
       } else if (type === 'browser-incompatible') {
-        landingError(tr('browserIncompatible'));
-        teardownPeer();
+        if (!failAutoRejoin(tr('browserIncompatible') + ' ' + tr('returnedLobby'))) {
+          landingError(tr('browserIncompatible'));
+          teardownPeer();
+        }
       } else {
         console.warn('Peer error', err);
-        if (!S.joined && !S.migrating) landingError(tr('connError', { msg: err && err.message ? err.message : type }));
+        if (!S.joined && !S.migrating && !S.autoRejoining) landingError(tr('connError', { msg: err && err.message ? err.message : type }));
       }
     });
     peer.on('disconnected', function () {
@@ -1412,7 +1598,7 @@ table.dash th{color:var(--muted);font-weight:600}
       }, 4000);
     });
     peer.on('close', function () {
-      if (S.peer === peer && !S.leaving && (S.joined || S.migrating)) schedulePeerResume(opened);
+      if (S.peer === peer && !S.leaving && (S.joined || S.migrating || S.autoRejoining)) schedulePeerResume(opened);
     });
   }
   var resumeTimer = null;
@@ -1420,7 +1606,7 @@ table.dash th{color:var(--muted);font-weight:600}
     if (resumeTimer || S.leaving) return;
     resumeTimer = setTimeout(function () {
       resumeTimer = null;
-      if (S.leaving || (!S.joined && !S.migrating)) return;
+      if (S.leaving || (!S.joined && !S.migrating && !S.autoRejoining)) return;
       var old = S.peer;
       if (old && !old.destroyed && !old.disconnected) return; // recovered
       if (old) { try { old.destroy(); } catch (e) {} }
@@ -1460,15 +1646,16 @@ table.dash th{color:var(--muted);font-weight:600}
       S.streams.set(S.myId, S.localStream);
     }
     syncMainSharer();
+    var wasAutoRejoin = S.autoRejoining;
     S.migrating = false; S.reconnecting = false;
     if (S.reconnectTimer) { clearTimeout(S.reconnectTimer); S.reconnectTimer = null; }
     if (S.electionTimer) { clearTimeout(S.electionTimer); S.electionTimer = null; }
     enterRoom();
     recordHistory('host');
-    if (firstTime) {
+    if (firstTime && !wasAutoRejoin) {
       systemMsg(tr('roomCreated', { code: S.code,
         andPassword: S.password ? tr('andPassword') : '', max: MAX_VIEWERS }));
-    } else {
+    } else if (!wasAutoRejoin) {
       systemMsg(tr(S.mode === 'hostless' ? 'coordinatorMoved' : 'youAreHost'));
       toast(tr(S.mode === 'hostless' ? 'coordinatorMoved' : 'youAreHost'));
     }
@@ -1489,14 +1676,17 @@ table.dash th{color:var(--muted);font-weight:600}
       S.connecting = false;
       helloSent = true;
       conn.send({ type: 'hello', name: S.myName, password: S.password,
-        clientId: S.clientId, resume: !!(S.joined || S.migrating) });
+        clientId: S.clientId, resume: !!(S.joined || S.migrating || S.autoRejoining) });
     });
     conn.on('data', function (msg) { onHostMessage(msg); });
     conn.on('close', function () {
       S.connecting = false;
       if (S.leaving || S.hostClosed || S.kicked) return;
       if (S.hostConn !== conn) return;
-      if (S.joined || S.migrating) {
+      if (S.autoRejoining && !S.joined) {
+        S.reconnecting = true;
+        scheduleReconnect();
+      } else if (S.joined || S.migrating) {
         // Host/coordinator dropped or is migrating: keep the room UI,
         // reconnect indefinitely (backoff), elect a new coordinator
         // in hostless mode if it does not come back.
@@ -1508,7 +1698,8 @@ table.dash th{color:var(--muted);font-weight:600}
     });
     conn.on('error', function () {
       S.connecting = false;
-      if (!S.joined && !S.migrating && !S.reconnecting) {
+      if (S.autoRejoining && !S.joined) { S.reconnecting = true; scheduleReconnect(); }
+      else if (!S.joined && !S.migrating && !S.reconnecting) {
         landingError(tr('couldNotConnect')); teardownPeer();
       } else scheduleReconnect();
     });
@@ -1516,7 +1707,7 @@ table.dash th{color:var(--muted);font-weight:600}
       if (S.hostConn === conn && !helloSent && !S.leaving) {
         S.connecting = false;
         try { conn.close(); } catch (e) {}
-        if (S.joined || S.migrating || S.reconnecting) scheduleReconnect();
+        if (S.joined || S.migrating || S.reconnecting || S.autoRejoining) scheduleReconnect();
         else { landingError(tr('joinTimeout')); teardownPeer(); }
       }
     }, (S.joined || S.migrating) ? 8000 : 15000);
@@ -1882,6 +2073,7 @@ table.dash th{color:var(--muted);font-weight:600}
     }
     $('hostResumeBtn').hidden = !(S.isHost || S.mode === 'hostless');
     if (S.mode === 'hostless') $('hostResumeBtn').textContent = tr('resumeHost');
+    saveActiveSession(); // content type may have changed
     sendPill(); // keep the pill's go-back counter ticking
   }
 
@@ -2011,11 +2203,17 @@ table.dash th{color:var(--muted);font-weight:600}
   function onHostMessage(msg) {
     if (!msg || typeof msg.type !== 'string') return;
     switch (msg.type) {
-      case 'reject':
-        landingError(msg.reasonKey ? tr(msg.reasonKey, { max: msg.max || MAX_VIEWERS }) : (msg.reason || tr('rejected')));
-        teardownPeer();
+      case 'reject': {
+        var rejectMsg = msg.reasonKey ? tr(msg.reasonKey, { max: msg.max || MAX_VIEWERS })
+          : (msg.reason || tr('rejected'));
+        if (!failAutoRejoin(rejectMsg + ' ' + tr('returnedLobby'))) {
+          landingError(rejectMsg);
+          teardownPeer();
+        }
         break;
+      }
       case 'welcome': {
+        var wasAuto = S.autoRejoining;
         var wasReconnect = S.reconnecting || S.migrating;
         S.joined = true; S.reconnecting = false; S.migrating = false;
         S.reconnectDelay = 1500;
@@ -2030,8 +2228,8 @@ table.dash th{color:var(--muted);font-weight:600}
         if (msg.pause) S.pause = Object.assign(S.pause, msg.pause);
         enterRoom();
         recordHistory('viewer');
-        if (wasReconnect) { toast(tr('reconnected')); systemMsg(tr('reconnected')); }
-        else systemMsg(tr('joinedRoom', { code: S.code }) +
+        if (wasReconnect && !wasAuto) { toast(tr('reconnected')); systemMsg(tr('reconnected')); }
+        else if (!wasReconnect) systemMsg(tr('joinedRoom', { code: S.code }) +
           (S.sharerId ? tr('joinedSharing', { name: S.sharerName }) : tr('joinedNobody')));
         // If I was the sharer before migration, resume publishing.
         if (S.localStream && (S.sharers.has(S.myId) ||
@@ -2223,6 +2421,7 @@ table.dash th{color:var(--muted);font-weight:600}
     setTimeout(function () {
       if (S.leaving) return;
       S.isHost = false; S.migrating = true; S.reconnecting = true;
+      saveActiveSession();
       S.viewerConns.clear();
       var old = S.peer;
       if (old) { try { old.destroy(); } catch (e) {} }
@@ -2258,6 +2457,12 @@ table.dash th{color:var(--muted);font-weight:600}
     S.joined = true;
     $('landing').hidden = true;
     $('room').hidden = false;
+    $('emptyShareBtn').hidden = false;
+    if (S.isHost || S.mode === 'hostless') {
+      $('contentTypeSelect').value = S.pause.contentType;
+    }
+    finishAutoRejoin();
+    saveActiveSession();
     $('copyCode').textContent = tr('roomChip', { code: S.code });
     $('roleBadge').textContent = S.mode === 'hostless' ? tr('hostlessBadge') : tr(S.isHost ? 'host' : 'viewer');
     $('dashboardBtn').hidden = !(S.isHost || S.mode === 'hostless');
@@ -2291,6 +2496,8 @@ table.dash th{color:var(--muted);font-weight:600}
     $('stageEmptyText').textContent = S.members.size <= 1
       ? tr('waitingFriends', { code: S.code }) : tr('waitingShare');
     renderMembers(); updateUploadNote(); renderPause(); updateSharingIndicator();
+    renderResumeSharePrompt();
+    saveActiveSession();
   }
   function renderMembers() {
     var wrap = $('members'); wrap.innerHTML = '';
@@ -2486,6 +2693,11 @@ table.dash th{color:var(--muted);font-weight:600}
     });
     $('shareBtn').addEventListener('click', requestShare);
     $('emptyShareBtn').addEventListener('click', requestShare);
+    $('resumeShareBtn').addEventListener('click', requestShare);
+    $('resumeShareDismiss').addEventListener('click', function () {
+      S.resumeSharingPending = false;
+      renderResumeSharePrompt(); saveActiveSession();
+    });
     $('stopShareBtn').addEventListener('click', function () {
       stopLocalSharing(true);
     });
@@ -2680,6 +2892,7 @@ table.dash th{color:var(--muted);font-weight:600}
 
   function onCaptured(stream) {
     discardCapture();
+    S.resumeSharingPending = false;
     S.localStream = stream;
     applyTrackCaps();
     var vt = stream.getVideoTracks()[0];
@@ -2732,6 +2945,7 @@ table.dash th{color:var(--muted);font-weight:600}
     S.pendingShare = false;
   }
   function stopLocalSharing(announce) {
+    S.resumeSharingPending = false;
     S.outgoingCalls.forEach(function (call) { try { call.close(); } catch (e) {} });
     S.outgoingCalls.clear(); S.lastOut.clear(); S.mySentStats = {};
     var wasSharing = S.sharers.has(S.myId);
@@ -3110,6 +3324,8 @@ table.dash th{color:var(--muted);font-weight:600}
     updateSharingIndicator();
   }
   function leaveRoom(silent) {
+    S.explicitLeave = true;
+    clearActiveSession();
     // Hostless coordinator leaving with others present: hand coordination
     // to the next member first, then leave as a viewer (room persists).
     if (S.isHost && S.mode === 'hostless' && S.members.size > 1 && !silent) {
@@ -3122,8 +3338,11 @@ table.dash th{color:var(--muted);font-weight:600}
       }
     }
     S.leaving = true;
+    clearActiveSession();
+    S.autoRejoining = false; S.resumeSharingPending = false;
+    if (autoRejoinTimer) { clearTimeout(autoRejoinTimer); autoRejoinTimer = null; }
     try {
-      if (S.isHost) broadcast({ type: 'room-closed' });
+      if (S.isHost && S.joined) broadcast({ type: 'room-closed' });
       else sendToHost({ type: 'leave' });
     } catch (e) {}
     stopLocalSharing(false);
@@ -3156,14 +3375,14 @@ table.dash th{color:var(--muted);font-weight:600}
   initLanding();
   initRoomUi();
   applyI18n();
-  window.addEventListener('beforeunload', function () {
-    try {
-      if (!S.isHost) sendToHost({ type: 'leave' });
-      else if (S.mode === 'hostless' && S.members.size > 1) {
-        broadcast({ type: 'host-migrating', newHostName: '' });
-      } else if (S.isHost) broadcast({ type: 'room-closed' });
-    } catch (e) {}
-  });
+  /* Refresh / reload is NOT leaving: keep the saved session so the next
+     load auto-rejoins the same room. Do not send 'leave' / 'room-closed'
+     here — the host's grace period (viewers) and members' reconnect /
+     coordinator election (host) cover a tab that never comes back.
+     Explicit Leave clears the session. */
+  window.addEventListener('beforeunload', function () { saveActiveSession(); });
+  window.addEventListener('pagehide', function () { saveActiveSession(); });
+  maybeAutoRejoin();
   if (isElectron && window.screenRoomDesktop.onPillStop) {
     window.screenRoomDesktop.onPillStop(function () { stopLocalSharing(true); });
   }
