@@ -1,0 +1,1965 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cinema">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScreenRoom</title>
+<!-- ScreenRoom 1.0.0 standalone: open in any modern browser to host or join. PeerJS loads from CDN; everything else is in this file. -->
+<style>
+*{box-sizing:border-box}
+:root{--radius:14px;--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+html[data-theme="cinema"]{--bg:#0b0b10;--bg2:#14141d;--panel:#171722;--panel2:#1f1f2e;--text:#f2f0ea;--muted:#a7a3b8;--accent:#e8b34b;--on-accent:#1a1405;--border:#2a2a3d;--danger:#e5534b;--stage:#000;--input:#101019}
+html[data-theme="honey"]{--bg:#fdf6e3;--bg2:#fbeecd;--panel:#fffaf0;--panel2:#fdf0d0;--text:#4a3510;--muted:#8a6d3b;--accent:#e39a1f;--on-accent:#fff8e6;--border:#ecd9a8;--danger:#c0392b;--stage:#201809;--input:#fffdf6}
+html[data-theme="midnight"]{--bg:#071224;--bg2:#0b1c38;--panel:#0e2244;--panel2:#14305e;--text:#e6efff;--muted:#93aed6;--accent:#4da3ff;--on-accent:#04101f;--border:#1e3d6e;--danger:#ff6b6b;--stage:#02070f;--input:#081830}
+html[data-theme="forest"]{--bg:#0c1710;--bg2:#12241a;--panel:#162c20;--panel2:#1d3a2a;--text:#eaf5ec;--muted:#9dbfa8;--accent:#57c785;--on-accent:#07150c;--border:#274a36;--danger:#e5534b;--stage:#040a06;--input:#0e1f15}
+html[data-theme="plum"]{--bg:#180c20;--bg2:#22112f;--panel:#2a173c;--panel2:#371f4e;--text:#f6ecff;--muted:#c2a6dd;--accent:#c77dff;--on-accent:#1d0a2e;--border:#472a63;--danger:#ff6b81;--stage:#0d0514;--input:#1e0f2c}
+html[data-theme="paper"]{--bg:#f4f4f2;--bg2:#eaeae6;--panel:#ffffff;--panel2:#f0f0ec;--text:#22221f;--muted:#6d6d66;--accent:#22221f;--on-accent:#ffffff;--border:#d8d8d2;--danger:#c0392b;--stage:#111;--input:#fff}
+html[data-theme="slate"]{--bg:#161a1e;--bg2:#1d2227;--panel:#22282e;--panel2:#2b333a;--text:#e8ecef;--muted:#9aa6b0;--accent:#7fd1c8;--on-accent:#0a1a18;--border:#39434c;--danger:#e5534b;--stage:#000;--input:#191e23}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--font);min-height:100%}
+button{font:inherit;cursor:pointer}
+input,select{font:inherit;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:9px 11px;width:100%}
+input[type=range]{padding:0;accent-color:var(--accent)}
+input[type=checkbox]{width:auto;accent-color:var(--accent)}
+label{display:block;margin:12px 0;font-size:14px;color:var(--muted)}
+label input,label select{margin-top:5px;color:var(--text)}
+label.check{display:flex;gap:8px;align-items:center;color:var(--text)}
+.row{display:flex;gap:8px;align-items:center}.row input{flex:1}
+.hint{color:var(--muted);font-size:12.5px}.center{text-align:center}
+.error{color:var(--danger);min-height:20px;text-align:center}
+.primary{background:var(--accent);color:var(--on-accent);border:0;border-radius:10px;padding:11px 18px;font-weight:650}
+.primary:hover{filter:brightness(1.07)}.primary.small{padding:7px 13px}
+.danger{background:var(--danger);color:#fff;border:0;border-radius:10px;padding:7px 13px;font-weight:650}
+.ghost-btn{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:7px 12px}
+.ghost-btn:hover{border-color:var(--accent)}.ghost-btn.small{padding:4px 9px}
+.danger-text{color:var(--danger)}
+.chip{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:4px 11px;font-size:13px}
+.chip.subtle{cursor:default;color:var(--muted)}
+#landing{max-width:880px;margin:0 auto;padding:36px 20px}
+.brand{display:flex;gap:16px;align-items:center;margin-bottom:28px}
+.brand h1{margin:0;font-size:34px;letter-spacing:.2px}
+.brand .tagline{margin:3px 0 0;color:var(--muted)}
+.brand #landingThemeBtn{margin-left:auto}
+.logo{width:56px;height:56px;border-radius:16px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:24px;flex:none}
+.landing-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.card,.panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:20px}
+.card h2{margin:0 0 6px}.card .primary{width:100%;margin-top:8px}
+@media(max-width:680px){.landing-grid{grid-template-columns:1fr}}
+#room{display:flex;flex-direction:column;height:100vh;height:100dvh}
+#roomBar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--bg2);border-bottom:1px solid var(--border)}
+.room-id,.bar-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#roomMain{flex:1;display:flex;min-height:0}
+#stageWrap{flex:1;display:flex;flex-direction:column;min-width:0;padding:12px;gap:10px}
+#stage{position:relative;flex:1;background:var(--stage);border-radius:var(--radius);overflow:hidden;min-height:240px}
+#stageVideo{width:100%;height:100%;object-fit:contain;display:block}
+#stageEmpty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;color:#ddd;text-align:center;padding:20px}
+#stageEmpty[hidden]{display:none}.empty-icon{font-size:52px}
+#unmuteBtn{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:5}
+#stageHud{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;padding:8px 12px;background:linear-gradient(transparent,rgba(0,0,0,.65));color:#eee;font-size:12.5px}
+#stageHud .spacer{flex:1}#stageHud .vol{display:flex;align-items:center;gap:6px;margin:0;color:#eee}
+#stageHud .vol input{width:90px}
+#reactionLayer{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.float-emoji{position:absolute;bottom:56px;font-size:34px;animation:floatUp 2.6s ease-out forwards;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+@keyframes floatUp{to{transform:translateY(-46vh) rotate(8deg);opacity:0}}
+#members{display:flex;gap:8px;flex-wrap:wrap}
+.member{background:var(--panel);border:1px solid var(--border);border-radius:999px;padding:5px 12px;font-size:13px}
+.member.sharing{border-color:var(--accent);color:var(--accent);font-weight:650}
+.member .tag{color:var(--muted);font-size:11px;margin-left:5px}
+#reactionBar{display:flex;gap:6px}
+#reactionBar button{background:var(--panel);border:1px solid var(--border);border-radius:999px;font-size:19px;padding:5px 12px}
+#reactionBar button:hover{border-color:var(--accent);transform:translateY(-1px)}
+#sidePanel{width:340px;flex:none;display:flex;flex-direction:column;gap:12px;padding:12px 12px 12px 0;min-height:0;overflow-y:auto}
+.panel{padding:16px}.panel h3{margin:0 0 8px;font-size:15px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.val{color:var(--accent);font-weight:650}
+.panel.chat{display:flex;flex-direction:column;flex:1;min-height:220px}
+#chatLog{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:7px;padding:6px 0;min-height:120px}
+.msg{font-size:14px;line-height:1.35;word-break:break-word}
+.msg .who{color:var(--accent);font-weight:650;margin-right:6px}
+.msg.system{color:var(--muted);font-size:12.5px;text-align:center}
+#chatForm{margin-top:8px}
+table.dash{width:100%;border-collapse:collapse;font-size:12px}
+table.dash th,table.dash td{padding:6px 5px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+table.dash th:first-child,table.dash td:first-child{text-align:left}
+table.dash th{color:var(--muted);font-weight:600}
+.state-ok{color:#57c785}.state-warn{color:var(--accent)}.state-bad{color:var(--danger)}
+#themeSwatches{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.swatch{width:34px;height:34px;border-radius:10px;border:2px solid var(--border);cursor:pointer;padding:0}
+.swatch.active{border-color:var(--accent)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.62);display:grid;place-items:center;z-index:50;padding:18px}
+.modal[hidden]{display:none}
+.modal-card{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:16px;max-width:860px;width:100%;max-height:88vh;overflow-y:auto;padding:20px}
+.modal-card header{display:flex;justify-content:space-between;align-items:center}
+.modal-card h3,.modal-card h4{margin:8px 0}
+.picker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.source{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:8px;color:var(--text);text-align:left}
+.source:hover{border-color:var(--accent)}
+.source img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:8px;background:#000;display:block}
+.source .src-name{display:block;margin-top:7px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 16px;opacity:0;pointer-events:none;transition:.25s;z-index:60;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:860px){
+  #roomMain{flex-direction:column;overflow-y:auto}
+  #stageWrap{flex:none}#stage{height:52vh;flex:none}
+  #sidePanel{width:auto;padding:0 12px 12px;overflow:visible}
+}
+
+#freezeCanvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--stage)}
+#pauseOverlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.38);z-index:4;padding:16px}
+#pauseOverlay[hidden]{display:none}
+.pause-card{background:var(--panel);color:var(--text);border:1px solid var(--accent);border-radius:16px;padding:18px 20px;max-width:440px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.pause-title{font-size:22px;font-weight:700;margin-bottom:6px}
+.pause-prompt{margin:10px 0;font-size:13px;color:var(--accent)}
+.pause-actions{justify-content:center;margin-top:12px;flex-wrap:wrap}
+#missedMarker{position:absolute;left:12px;top:12px;z-index:5;display:flex;gap:8px;align-items:center;background:var(--panel);color:var(--text);border:1px solid var(--accent);border-radius:10px;padding:8px 10px;font-size:13px;max-width:min(92%,520px)}
+#missedMarker[hidden]{display:none}
+.member .kick{background:none;border:0;color:var(--danger);padding:0 0 0 6px;font-size:12px}
+#pauseBtn:disabled{opacity:.45;cursor:not-allowed}
+
+.pause-rewind{margin:10px 0 4px;font-size:19px;font-weight:700;color:var(--accent)}
+#sourcePausedBtn{margin:6px 0 2px}
+
+.lang-select{width:auto;margin-left:auto}
+.brand .lang-select{margin-left:auto}
+.brand #landingThemeBtn{margin-left:0}
+.pause-ahead{margin:10px 0 2px;font-size:16px;font-weight:650;color:var(--accent)}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Landing -->
+  <section id="landing">
+    <header class="brand">
+      <div class="logo" aria-hidden="true">▶</div>
+      <div>
+        <h1>ScreenRoom</h1>
+        <p class="tagline" data-i18n="tagline">Watch together. One screen, up to 4 friends, anyone can take over.</p>
+      </div>
+      <select id="langSelectLanding" class="lang-select" aria-label="Language / 語言"><option value="en">English</option><option value="zh-HK">繁體中文（香港）</option></select>
+      <button id="landingThemeBtn" class="ghost-btn" data-i18n-title="themeSettings" title="Theme & settings">⚙</button>
+    </header>
+
+    <div class="landing-grid">
+      <form id="createForm" class="card">
+        <h2 data-i18n="createRoom">Create a room</h2>
+        <label><span data-i18n="yourName">Your name</span> <input id="createName" maxlength="24" autocomplete="nickname" data-i18n-ph="hostPh" placeholder="Host"></label>
+        <label><span data-i18n="roomCode">Room code</span>
+          <span class="row"><input id="createCode" maxlength="12" autocomplete="off" spellcheck="false">
+          <button type="button" id="regenCode" class="ghost-btn" data-i18n-title="newCode" title="New code">↻</button></span>
+        </label>
+        <label><span data-i18n="password">Password</span> <span class="hint" data-i18n="optional">(optional)</span>
+          <input id="createPassword" type="password" maxlength="64" autocomplete="new-password" data-i18n-ph="noPassword" placeholder="No password">
+        </label>
+        <button class="primary" type="submit" data-i18n="createRoomBtn">Create room</button>
+        <p class="hint" id="hostHint"></p>
+      </form>
+
+      <form id="joinForm" class="card">
+        <h2 data-i18n="joinRoom">Join a room</h2>
+        <label><span data-i18n="yourName">Your name</span> <input id="joinName" maxlength="24" autocomplete="nickname" data-i18n-ph="guestPh" placeholder="Guest"></label>
+        <label><span data-i18n="roomCode">Room code</span> <input id="joinCode" maxlength="12" autocomplete="off" spellcheck="false" data-i18n-ph="codePh" placeholder="e.g. K7QX2M"></label>
+        <label><span data-i18n="password">Password</span> <span class="hint" data-i18n="ifRoomHasOne">(if the room has one)</span>
+          <input id="joinPassword" type="password" maxlength="64" autocomplete="current-password">
+        </label>
+        <button class="primary" type="submit" data-i18n="joinRoomBtn">Join room</button>
+        <p class="hint" data-i18n="joinHint">Viewers just need a browser — no install, no account, no voice chat.</p>
+      </form>
+    </div>
+    <p id="landingError" class="error" role="alert"></p>
+    <footer class="hint center" data-i18n="footer">Peer-to-peer via PeerJS cloud signaling + public STUN. The sharer's upload is shared across viewers.</footer>
+  </section>
+
+  <!-- Room -->
+  <section id="room" hidden>
+    <header id="roomBar">
+      <div class="room-id">
+        <strong>ScreenRoom</strong>
+        <button id="copyCode" class="chip" data-i18n-title="copyInviteTitle" title="Copy room code / invite link"></button>
+        <span id="roleBadge" class="chip subtle"></span>
+        <span id="sharerBadge" class="chip subtle"></span>
+        <span id="contentBadge" class="chip subtle" data-i18n-title="contentTypeTitle" title="Content type (host sets)"></span>
+      </div>
+      <div class="bar-actions">
+        <button id="shareBtn" class="primary small" data-i18n="shareScreen">Share my screen</button>
+        <button id="stopShareBtn" class="danger small" hidden data-i18n="stopSharing">Stop sharing</button>
+        <button id="pauseBtn" class="ghost-btn" title="Pause for everyone (Video mode)">⏸ Pause</button>
+        <button id="qualityBtn" class="ghost-btn" data-i18n="quality" data-i18n-title="quality" title="Quality">Quality</button>
+        <button id="dashboardBtn" class="ghost-btn" data-i18n="dashboard" data-i18n-title="hostDashboard" title="Host dashboard" hidden>Dashboard</button>
+        <button id="chatToggleBtn" class="ghost-btn" data-i18n="chat" data-i18n-title="chat" title="Chat">Chat</button>
+        <button id="settingsBtn" class="ghost-btn" data-i18n-title="settings" title="Settings">⚙</button>
+        <button id="leaveBtn" class="ghost-btn danger-text" data-i18n="leave">Leave</button>
+      </div>
+    </header>
+
+    <div id="roomMain">
+      <div id="stageWrap">
+        <div id="stage">
+          <video id="stageVideo" autoplay playsinline></video>
+          <canvas id="freezeCanvas" hidden></canvas>
+          <div id="stageEmpty">
+            <div class="empty-icon">🍿</div>
+            <p id="stageEmptyText">Waiting for someone to share…</p>
+            <button id="emptyShareBtn" class="primary" data-i18n="shareScreen">Share my screen</button>
+          </div>
+          <div id="reactionLayer" aria-hidden="true"></div>
+          <div id="pauseOverlay" hidden>
+            <div class="pause-card">
+              <div class="pause-title" id="pauseTitle">⏸ Paused</div>
+              <div id="pauseMeta" class="hint"></div>
+              <div id="pauseRewind" class="pause-rewind" hidden></div>
+              <button id="sourcePausedBtn" class="ghost-btn" hidden data-i18n="sourcePausedBtn">✓ I've paused the source</button>
+              <div id="pauseHostPrompt" class="pause-prompt" hidden data-i18n="hostPrompt">Host: pause the source too (Netflix / YouTube / player) if you can — ScreenRoom freezes everyone's view, but can't press pause in your tab/app for you.</div>
+              <div class="row pause-actions">
+                <button id="voteBtn" class="primary small" data-i18n="voteUnpause">Vote to unpause</button>
+                <button id="hostResumeBtn" class="ghost-btn" hidden data-i18n="resumeHost">Resume now (host)</button>
+              </div>
+              <div id="pauseAhead" class="pause-ahead" hidden></div>
+              <div id="voteMeta" class="hint"></div>
+            </div>
+          </div>
+          <div id="missedMarker" hidden><span id="missedText"></span><button id="missedClose" class="ghost-btn small">✕</button></div>
+          <button id="unmuteBtn" class="primary" hidden data-i18n="tapSound">🔊 Tap for sound</button>
+          <div id="stageHud">
+            <span id="hudStats"></span>
+            <span class="spacer"></span>
+            <label class="vol">🔈 <input id="volume" type="range" min="0" max="100" value="100"></label>
+            <button id="fullscreenBtn" class="ghost-btn small" data-i18n-title="fullscreen" title="Fullscreen">⛶</button>
+          </div>
+        </div>
+        <div id="members"></div>
+        <div id="reactionBar" aria-label="Reactions"></div>
+      </div>
+
+      <aside id="sidePanel">
+        <section id="qualityPanel" class="panel" hidden>
+          <h3><span data-i18n="quality">Quality</span> <span class="hint" data-i18n="appliesWhenShare">(applies when you share)</span></h3>
+          <label class="check"><input type="checkbox" id="qAuto"> <span data-i18n="autoAdapt">Auto adapt bitrate to viewers' connections</span></label>
+          <label><span data-i18n="bitrate">Bitrate</span> <span id="qBitrateVal" class="val"></span>
+            <input id="qBitrate" type="range" min="0.5" max="50" step="0.5">
+          </label>
+          <div class="grid2">
+            <label><span data-i18n="resCap">Resolution cap</span>
+              <select id="qRes">
+                <option value="0" data-i18n="native">Native</option><option value="2160">2160p</option>
+                <option value="1440">1440p</option><option value="1080">1080p</option>
+                <option value="720">720p</option><option value="480">480p</option>
+              </select></label>
+            <label><span data-i18n="fpsCap">Frame rate cap</span>
+              <select id="qFps">
+                <option value="60">60 fps</option><option value="30">30 fps</option>
+                <option value="24">24 fps</option><option value="15">15 fps</option>
+              </select></label>
+            <label><span data-i18n="codecPref">Codec preference</span>
+              <select id="qCodec">
+                <option value="auto" data-i18n="auto">Auto</option><option value="VP9">VP9</option>
+                <option value="AV1">AV1</option><option value="H264">H.264</option>
+                <option value="VP8">VP8</option>
+              </select></label>
+            <label><span data-i18n="content">Content</span>
+              <select id="qHint">
+                <option value="detail" data-i18n="detailOpt">Detail (text / slides)</option>
+                <option value="motion" data-i18n="motionOpt">Motion (video / games)</option>
+              </select></label>
+          </div>
+          <label><span data-i18n="audioBitrate">Audio bitrate</span> <span id="qAudioVal" class="val"></span>
+            <input id="qAudio" type="range" min="64" max="510" step="2">
+          </label>
+          <label class="check"><input type="checkbox" id="qAudioOn"> <span data-i18n="shareAudio">Share system / tab audio when available</span></label>
+          <p class="hint" id="qNote" data-i18n="qNote">Codec changes apply on the next share. In Auto, the slider is the ceiling.</p>
+          <p class="hint" id="qUpload"></p>
+        </section>
+
+        <section id="dashboardPanel" class="panel" hidden>
+          <h3 data-i18n="hostDashboard">Host dashboard</h3>
+          <div id="roomControls">
+            <div class="grid2">
+              <label><span data-i18n="contentType">Content type</span>
+                <select id="contentTypeSelect">
+                  <option value="video" data-i18n="videoOpt">🎬 Video (pause sync on)</option>
+                  <option value="game" data-i18n="gameOpt">🎮 Game (pause disabled)</option>
+                </select></label>
+              <label class="check"><input type="checkbox" id="pauseEnabledCheck" checked> <span data-i18n="allowPause">Allow viewers to pause</span></label>
+            </div>
+            <p class="hint" data-i18n="kickHint">Kick a viewer with the ✕ on their member chip. Host can resume/override a pause anytime from the pause banner.</p>
+          </div>
+          <div id="dashboardBody"></div>
+          <p class="hint" data-i18n="dashHint">Sent bitrate / RTT / loss / jitter come from the sharer's WebRTC stats; dropped &amp; stutter are reported by each viewer over the data channel.</p>
+        </section>
+
+        <section id="settingsPanel" class="panel" hidden>
+          <h3 data-i18n="settings">Settings</h3>
+          <label><span data-i18n="language">Language</span> <select id="langSelect"><option value="en">English</option><option value="zh-HK">繁體中文（香港）</option></select></label>
+          <label><span data-i18n="theme">Theme</span> <select id="themeSelect"></select></label>
+          <div id="themeSwatches"></div>
+          <p class="hint" data-i18n="settingsSaved">Theme, language and quality settings are saved on this device.</p>
+        </section>
+
+        <section id="chatPanel" class="panel chat">
+          <h3 data-i18n="chat">Chat</h3>
+          <div id="chatLog" aria-live="polite"></div>
+          <form id="chatForm" class="row">
+            <input id="chatInput" maxlength="500" data-i18n-ph="messagePh" placeholder="Message…" autocomplete="off">
+            <button class="primary small" type="submit" data-i18n="send">Send</button>
+          </form>
+        </section>
+      </aside>
+    </div>
+  </section>
+</div>
+
+<!-- Electron source picker -->
+<div id="picker" class="modal" hidden>
+  <div class="modal-card">
+    <header><h3 data-i18n="chooseShare">Choose what to share</h3><button id="pickerClose" class="ghost-btn">✕</button></header>
+    <label class="check"><input type="checkbox" id="pickerAudio" checked> <span data-i18n="includeSysAudio">Include system audio (loopback, Windows)</span></label>
+    <h4 data-i18n="screens">Screens</h4><div id="pickerScreens" class="picker-grid"></div>
+    <h4 data-i18n="windows">Windows</h4><div id="pickerWindows" class="picker-grid"></div>
+  </div>
+</div>
+
+<div id="toast" role="status"></div>
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script>
+'use strict';
+/* ScreenRoom renderer — shared verbatim by the Electron app and the
+   standalone screenroom.html. Signaling: PeerJS public cloud.
+   Room code -> host peer id "screenroom-<code>". Media: mesh from the
+   current sharer to every other member. Data: star via the host for
+   chat / reactions / stats / password handshake / takeover. */
+(function () {
+  // ---------- pure helpers (also unit-tested under Node) ----------
+  var CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  function makeRoomCode(rand) {
+    rand = rand || Math.random;
+    var out = '';
+    for (var i = 0; i < 6; i++) out += CODE_ALPHABET[Math.floor(rand() * CODE_ALPHABET.length)];
+    return out;
+  }
+  function normalizeCode(code) {
+    return String(code || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
+  }
+  function hostPeerId(code) { return 'screenroom-' + normalizeCode(code).toLowerCase(); }
+  function fmtBitrate(bps) {
+    if (!isFinite(bps) || bps == null) return '—';
+    if (bps >= 1e6) return (bps / 1e6).toFixed(bps >= 1e7 ? 1 : 2) + ' Mb/s';
+    if (bps >= 1e3) return Math.round(bps / 1e3) + ' kb/s';
+    return Math.round(bps) + ' b/s';
+  }
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+  /* Munge an SDP offer/answer:
+     - Opus: stereo + high maxaveragebitrate (system audio should not
+       sound like a phone call).
+     - Video: move the preferred codec's payload types to the front of
+       the m=video line so it is negotiated first where both sides
+       support it. RTX/RED/ULPFEC payloads keep their relative order
+       after the primary codecs. */
+  function mungeSdp(sdp, opts) {
+    opts = opts || {};
+    if (!sdp) return sdp;
+    var audioBps = clamp(Math.round((opts.audioKbps || 256) * 1000), 6000, 510000);
+    var lines = sdp.split(/\r\n|\n/);
+    var opusPt = null;
+    lines.forEach(function (l) {
+      var m = l.match(/^a=rtpmap:(\d+) opus\/48000/i);
+      if (m) opusPt = m[1];
+    });
+    if (opusPt) {
+      var fmtpIdx = -1;
+      lines.forEach(function (l, i) { if (l.indexOf('a=fmtp:' + opusPt + ' ') === 0) fmtpIdx = i; });
+      var params = 'stereo=1;sprop-stereo=1;maxaveragebitrate=' + audioBps + ';useinbandfec=1';
+      if (fmtpIdx >= 0) {
+        var existing = lines[fmtpIdx].slice(('a=fmtp:' + opusPt + ' ').length);
+        var kept = existing.split(';').filter(function (p) {
+          return !/^(stereo|sprop-stereo|maxaveragebitrate|useinbandfec)=/.test(p.trim());
+        });
+        lines[fmtpIdx] = 'a=fmtp:' + opusPt + ' ' + kept.concat([params]).join(';');
+      } else {
+        var rtpIdx = lines.findIndex(function (l) { return l.indexOf('a=rtpmap:' + opusPt + ' ') === 0; });
+        lines.splice(rtpIdx + 1, 0, 'a=fmtp:' + opusPt + ' ' + params);
+      }
+    }
+    var pref = (opts.codec || 'auto').toUpperCase();
+    if (pref !== 'AUTO') {
+      var codecByPt = {};
+      lines.forEach(function (l) {
+        var m = l.match(/^a=rtpmap:(\d+) ([A-Za-z0-9-]+)\//);
+        if (m) codecByPt[m[1]] = m[2].toUpperCase();
+      });
+      lines = lines.map(function (l) {
+        if (l.indexOf('m=video ') !== 0) return l;
+        var parts = l.split(' ');
+        var head = parts.slice(0, 3);
+        var pts = parts.slice(3);
+        var rank = function (pt) {
+          var c = codecByPt[pt] || '';
+          if (c === pref) return 0;
+          if (c === 'RTX' || c === 'RED' || c === 'ULPFEC' || c === 'FLEXFEC-03') return 2;
+          return 1;
+        };
+        pts.sort(function (a, b) { return rank(a) - rank(b); });
+        return head.concat(pts).join(' ');
+      });
+    }
+    return lines.join('\r\n');
+  }
+
+  /* Auto-adapt: given the worst viewer sample, pick the next target
+     bitrate (bps). Pure so the policy is testable. */
+  function nextAutoBitrate(currentBps, worst, ceilingBps) {
+    var floor = 500000;
+    var next = currentBps;
+    if (!worst) return clamp(Math.round(currentBps * 1.15), floor, ceilingBps);
+    var loss = worst.lossPct || 0;
+    var rtt = worst.rttMs || 0;
+    if (loss > 8 || rtt > 600) next = currentBps * 0.6;
+    else if (loss > 3 || rtt > 350) next = currentBps * 0.8;
+    else if (loss < 1 && rtt < 180) next = currentBps * 1.2;
+    else if (loss < 2 && rtt < 260) next = currentBps * 1.08;
+    return clamp(Math.round(next), floor, ceilingBps);
+  }
+
+  var Pure = { makeRoomCode: makeRoomCode, normalizeCode: normalizeCode, hostPeerId: hostPeerId,
+    fmtBitrate: fmtBitrate, mungeSdp: mungeSdp, nextAutoBitrate: nextAutoBitrate, clamp: clamp };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Pure;
+  if (typeof document === 'undefined') return;
+
+  // ---------- settings ----------
+  var THEMES = [
+    ['cinema', 'Cinema Dark', '#0b0b10'], ['honey', 'Honey Butter', '#fbeecd'],
+    ['midnight', 'Midnight Blue', '#0b1c38'], ['forest', 'Forest', '#12241a'],
+    ['plum', 'Plum Noir', '#22112f'], ['paper', 'Paper Light', '#f4f4f2'],
+    ['slate', 'Slate Mono', '#1d2227'],
+  ];
+  var DEFAULTS = { theme: 'cinema', name: '', auto: true, bitrateMbps: 20, resCap: 0,
+    fpsCap: 60, codec: 'auto', hint: 'detail', audioKbps: 256, audioOn: true, volume: 100, lang: 'en' };
+  var settings = Object.assign({}, DEFAULTS);
+  try { Object.assign(settings, JSON.parse(localStorage.getItem('screenroom-settings-v1') || '{}')); } catch (e) {}
+  function saveSettings() {
+    try { localStorage.setItem('screenroom-settings-v1', JSON.stringify(settings)); } catch (e) {}
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var isElectron = !!(window.screenRoomDesktop && window.screenRoomDesktop.isElectron);
+  var ICE = { iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+  ] };
+  var MAX_VIEWERS = 4;
+
+  // ---------- i18n: English (default) / Traditional Chinese (HK) ----------
+  var STR = {
+    en: {
+      tagline: 'Watch together. One screen, up to 4 friends, anyone can take over.',
+      createRoom: 'Create a room', joinRoom: 'Join a room', yourName: 'Your name',
+      hostPh: 'Host', guestPh: 'Guest', roomCode: 'Room code', codePh: 'e.g. K7QX2M',
+      password: 'Password', optional: '(optional)', ifRoomHasOne: '(if the room has one)',
+      noPassword: 'No password', createRoomBtn: 'Create room', joinRoomBtn: 'Join room',
+      joinHint: 'Viewers just need a browser — no install, no account, no voice chat.',
+      footer: "Peer-to-peer via PeerJS cloud signaling + public STUN. The sharer's upload is shared across viewers.",
+      copyInviteTitle: 'Copy room code / invite link', contentTypeTitle: 'Content type (host sets)',
+      shareScreen: 'Share my screen', stopSharing: 'Stop sharing', quality: 'Quality',
+      dashboard: 'Dashboard', hostDashboard: 'Host dashboard', chat: 'Chat', leave: 'Leave',
+      sourcePausedBtn: "✓ I've paused the source",
+      hostPrompt: "Host: pause the source too (Netflix / YouTube / player) if you can — ScreenRoom freezes everyone's view, but can't press pause in your tab/app for you.",
+      voteUnpause: 'Vote to unpause', resumeHost: 'Resume now (host)', tapSound: '🔊 Tap for sound',
+      fullscreen: 'Fullscreen', appliesWhenShare: '(applies when you share)',
+      autoAdapt: "Auto adapt bitrate to viewers' connections", bitrate: 'Bitrate',
+      resCap: 'Resolution cap', native: 'Native', fpsCap: 'Frame rate cap',
+      codecPref: 'Codec preference', auto: 'Auto', content: 'Content',
+      detailOpt: 'Detail (text / slides)', motionOpt: 'Motion (video / games)',
+      audioBitrate: 'Audio bitrate', shareAudio: 'Share system / tab audio when available',
+      qNote: 'Codec changes apply on the next share. In Auto, the slider is the ceiling.',
+      contentType: 'Content type', videoOpt: '🎬 Video (pause sync on)', gameOpt: '🎮 Game (pause disabled)',
+      allowPause: 'Allow viewers to pause',
+      kickHint: 'Kick a viewer with the ✕ on their member chip. Host can resume/override a pause anytime from the pause banner.',
+      dashHint: "Sent bitrate / RTT / loss / jitter come from the sharer's WebRTC stats; dropped & stutter are reported by each viewer over the data channel.",
+      settings: 'Settings', language: 'Language', theme: 'Theme',
+      settingsSaved: 'Theme, language and quality settings are saved on this device.',
+      messagePh: 'Message…', send: 'Send', chooseShare: 'Choose what to share',
+      includeSysAudio: 'Include system audio (loopback, Windows)', screens: 'Screens', windows: 'Windows',
+      themeSettings: 'Theme & settings', newCode: 'New code',
+      hostHintElectron: 'Desktop app: best quality, window/screen picker, system-audio loopback on Windows.',
+      hostHintBrowser: 'Browser hosting works too — tick “Share tab/system audio” in the picker for sound. The desktop app gives the best quality.',
+      codeTooShort: 'Room code needs at least 4 characters.',
+      enterCode: 'Enter the room code your host gave you.', themeIs: 'Theme: {name}',
+      peerjsFailed: 'PeerJS failed to load — check your internet connection and reload.',
+      creatingRoom: 'Creating room…', joiningRoom: 'Joining room…',
+      roomCreated: 'Room {code} created. Share the code{andPassword} with up to {max} friends.',
+      andPassword: ' and password',
+      codeInUse: 'That room code is already in use — pick another (↻).',
+      roomNotFound: 'Room not found. Check the code — the host must have the room open.',
+      signalingHiccup: 'Signaling connection hiccup — existing streams keep going; new joins may fail.',
+      signalingDown: 'Could not reach the PeerJS signaling cloud. Check your connection.',
+      browserIncompatible: 'This browser does not support WebRTC screen sharing.',
+      connError: 'Connection error: {msg}', hostLeft: 'The host left — room closed.',
+      closedByHost: 'Connection closed by the host.', couldNotConnect: 'Could not connect to that room.',
+      joinTimeout: 'Timed out joining — is the host still in the room?',
+      joinedMsg: '{name} joined.', leftMsg: '{name} left.', removedMsg: '{name} was removed by the host.',
+      aViewer: 'A viewer', wrongPassword: 'Wrong password.', roomFull: 'Room is full ({max} viewers max).',
+      rejected: 'The host rejected the connection.', kickedReason: 'You were removed from the room by the host.',
+      takeoverDenied: 'Takeover was denied.',
+      joinedRoom: 'Joined room {code}.', joinedSharing: ' {name} is sharing.',
+      joinedNobody: ' Nobody is sharing yet — you can start.',
+      nowSharing: '{name} is now sharing.', sharingStopped: 'Sharing stopped.',
+      roomChip: 'Room {code} ⧉', host: 'Host', viewer: 'Viewer', you: 'you',
+      takeOver: 'Take over sharing', sharingYou: 'Sharing: you', sharingName: 'Sharing: {name}',
+      nobodySharing: 'Nobody sharing',
+      waitingFriends: 'Waiting for friends to join with code {code} — or start sharing now.',
+      waitingShare: 'Waiting for someone to share…',
+      tagSharing: 'sharing', tagHost: 'host', tagViewer: 'viewer', kickTitle: 'Remove {name} from the room',
+      inviteCopied: 'Invite copied: {text}', reactTitle: 'React {emoji}',
+      pauseBtn: '⏸ Pause', pauseOffGame: '⏸ Pause (off in Game)', pauseDisabledHost: '⏸ Pause (disabled by host)',
+      voteBtnCount: '▶ Vote to unpause ({votes}/{needed})',
+      pauseTitleFreeze: 'Freeze the stream for everyone', pauseTitleNobody: 'Nobody is sharing yet',
+      pauseTitleGame: 'Pause sync is disabled in Game mode (host sets content type)',
+      pausedBy: '⏸ Paused by {name}', pausedMeta: 'Paused at {time} · {ago} ago · stream frozen for everyone',
+      rewindCounter: 'Paused by {name} — go back ~{sec}s',
+      rewindConfirmed: '✓ Source paused — rewind point was ~{sec}s',
+      aheadCounter: 'Stream is now ~{sec}s ahead of your pause point',
+      aheadConfirmed: 'Host paused the source — stream stopped ~{sec}s ahead of your pause point',
+      votedBtn: '✓ Voted to unpause ({votes}/{needed})', voteBtn: 'Vote to unpause ({votes}/{needed})',
+      voteMeta: 'Majority of {total} connected needed ({needed}).', votedNames: ' Voted: {names}',
+      pausedForEveryone: '{name} paused for everyone.',
+      hostPausedSourceMsg: 'Host paused the source (rewind point ≈ {sec}s).',
+      resumedHost: 'Resumed by the host.', resumedVote: 'Resumed by majority vote.', resumed: 'Resumed.',
+      gameModeMsg: 'Game mode: pause sync disabled.', videoModeMsg: 'Video mode: pause sync on.',
+      hostEnabledPause: 'Host enabled pausing.', hostDisabledPause: 'Host disabled pausing.',
+      pausedToast: '⏸ Paused by {name} — go back ~{sec}s and pause your source.',
+      missedPrivate: 'You paused at {time}, resumed after {dur} — you missed ~{missed} of the stream.',
+      missedSummary: 'Resumed — the stream was ~{sec}s ahead of the pause point; you missed ~{sec}s.',
+      missedSummaryConfirmed: 'Resumed — host had paused the source, so you missed ~0s.',
+      codecNextShare: 'Codec preference applies on your next share.',
+      ceilingSuffix: ' ceiling', audioVal: '{kbps} kb/s stereo Opus',
+      uploadSending: 'You are sending to {n} viewer(s) — total upload ≈ {total} ({each} each). Your upload speed is the ceiling.',
+      uploadAuto: 'Auto starts at 12 Mb/s and adapts to the slowest viewer (ceiling {mbps} Mb/s per viewer).',
+      uploadManual: 'Manual: {mbps} Mb/s per viewer. 4 viewers ≈ {total} upload.',
+      shareCancelled: 'Screen share cancelled.', captureFailed: 'Could not capture screen: {msg}',
+      captureUnavailable: 'getDisplayMedia is not available in this browser/context (needs HTTPS or localhost).',
+      loadingSources: 'Loading sources…', listSourcesFailed: 'Could not list sources: {msg}', noneFound: 'None found.',
+      noAudioCaptured: 'Sharing without audio — no system/tab audio was captured. In Chrome, tick “Share system/tab audio”.',
+      askingTakeover: 'Asking to take over sharing…', takeoverTimeout: 'Takeover timed out.',
+      sendingHud: 'Sending {rate} × {n} · target {target}{auto}{codec}', autoSuffix: ' (auto)',
+      receivingHud: 'Receiving {rate}{res}',
+      dashSharer: 'Sharer:', dashNobody: 'nobody', dashTotalSent: ' · total sent {rate}',
+      dashViewers: ' · {n}/{max} viewers', dashGame: '🎮 Game (pause off)', dashVideo: '🎬 Video',
+      dashPaused: ' · ⏸ paused by {name} ({votes}/{needed} votes)', dashNoViewers: 'No viewers yet.',
+      colViewer: 'Viewer', colState: 'State', colSent: 'Sent', colRtt: 'RTT', colLoss: 'Loss',
+      colJitter: 'Jitter', colDropped: 'Dropped / stutter', colReceiving: 'Receiving',
+      droppedFreezes: '{d} dropped · {f} freezes', droppedOnly: '{d} dropped',
+      leftRoom: 'Left the room.', videoBadge: '🎬 Video', gameBadge: '🎮 Game',
+    },
+    'zh-HK': {
+      tagline: '一齊睇片。一個畫面，最多 4 位朋友，任何人都可以接手分享。',
+      createRoom: '建立房間', joinRoom: '加入房間', yourName: '你的名字',
+      hostPh: '房主', guestPh: '訪客', roomCode: '房間代碼', codePh: '例如 K7QX2M',
+      password: '密碼', optional: '（可選）', ifRoomHasOne: '（如果房間有密碼）',
+      noPassword: '無密碼', createRoomBtn: '建立房間', joinRoomBtn: '加入房間',
+      joinHint: '觀眾只需要瀏覽器 — 無需安裝、無需帳戶、無語音聊天。',
+      footer: '透過 PeerJS 雲端信令 + 公共 STUN 的點對點連接。分享者的上載頻寬會分配給所有觀眾。',
+      copyInviteTitle: '複製房間代碼 / 邀請連結', contentTypeTitle: '內容類型（由房主設定）',
+      shareScreen: '分享我的畫面', stopSharing: '停止分享', quality: '畫質',
+      dashboard: '控制台', hostDashboard: '房主控制台', chat: '聊天', leave: '離開',
+      sourcePausedBtn: '✓ 我已暫停來源',
+      hostPrompt: '房主：請盡量同時暫停來源（Netflix / YouTube / 播放器）— ScreenRoom 會凍結所有人的畫面，但無法替你按下分頁/應用程式內的暫停掣。',
+      voteUnpause: '投票取消暫停', resumeHost: '立即繼續（房主）', tapSound: '🔊 按下開啟聲音',
+      fullscreen: '全螢幕', appliesWhenShare: '（在你分享時生效）',
+      autoAdapt: '按觀眾連接自動調整碼率', bitrate: '碼率',
+      resCap: '解像度上限', native: '原生', fpsCap: '幀率上限',
+      codecPref: '編碼格式偏好', auto: '自動', content: '內容',
+      detailOpt: '細節（文字 / 簡報）', motionOpt: '動態（影片 / 遊戲）',
+      audioBitrate: '音訊碼率', shareAudio: '在可用時分享系統 / 分頁音訊',
+      qNote: '編碼格式變更會在下次分享時生效。在自動模式下，滑桿為上限。',
+      contentType: '內容類型', videoOpt: '🎬 影片（開啟暫停同步）', gameOpt: '🎮 遊戲（停用暫停）',
+      allowPause: '允許觀眾暫停',
+      kickHint: '按成員標籤上的 ✕ 可移除觀眾。房主可隨時在暫停橫幅繼續/覆蓋暫停。',
+      dashHint: '傳送碼率 / RTT / 丟包 / 抖動來自分享者的 WebRTC 統計；掉幀與卡頓由每位觀眾經數據通道回報。',
+      settings: '設定', language: '語言', theme: '主題',
+      settingsSaved: '主題、語言及畫質設定會儲存在此裝置。',
+      messagePh: '訊息…', send: '傳送', chooseShare: '選擇要分享的內容',
+      includeSysAudio: '包括系統音訊（loopback，Windows）', screens: '螢幕', windows: '視窗',
+      themeSettings: '主題與設定', newCode: '新代碼',
+      hostHintElectron: '桌面應用程式：最佳畫質、視窗/螢幕選擇器、Windows 系統音訊 loopback。',
+      hostHintBrowser: '亦可使用瀏覽器主持 — 在選擇器勾選「分享分頁/系統音訊」以取得聲音。桌面應用程式畫質最佳。',
+      codeTooShort: '房間代碼需要至少 4 個字元。',
+      enterCode: '請輸入房主給你的房間代碼。', themeIs: '主題：{name}',
+      peerjsFailed: 'PeerJS 載入失敗 — 請檢查網絡連接並重新載入。',
+      creatingRoom: '正在建立房間…', joiningRoom: '正在加入房間…',
+      roomCreated: '房間 {code} 已建立。將代碼{andPassword}分享給最多 {max} 位朋友。',
+      andPassword: '及密碼',
+      codeInUse: '該房間代碼已被使用 — 請選擇另一個（↻）。',
+      roomNotFound: '找不到房間。請檢查代碼 — 房主必須已開啟房間。',
+      signalingHiccup: '信令連接出現問題 — 現有串流會繼續；新加入可能失敗。',
+      signalingDown: '無法連接 PeerJS 信令雲端。請檢查你的連接。',
+      browserIncompatible: '此瀏覽器不支援 WebRTC 畫面分享。',
+      connError: '連接錯誤：{msg}', hostLeft: '房主已離開 — 房間已關閉。',
+      closedByHost: '連接已被房主關閉。', couldNotConnect: '無法連接到該房間。',
+      joinTimeout: '加入逾時 — 房主仍在房間嗎？',
+      joinedMsg: '{name} 已加入。', leftMsg: '{name} 已離開。', removedMsg: '{name} 已被房主移除。',
+      aViewer: '一位觀眾', wrongPassword: '密碼錯誤。', roomFull: '房間已滿（最多 {max} 位觀眾）。',
+      rejected: '房主拒絕了連接。', kickedReason: '你已被房主移出房間。',
+      takeoverDenied: '接手分享被拒絕。',
+      joinedRoom: '已加入房間 {code}。', joinedSharing: ' {name} 正在分享。',
+      joinedNobody: ' 暫時無人分享 — 你可以開始。',
+      nowSharing: '{name} 現在開始分享。', sharingStopped: '分享已停止。',
+      roomChip: '房間 {code} ⧉', host: '房主', viewer: '觀眾', you: '你',
+      takeOver: '接手分享', sharingYou: '正在分享：你', sharingName: '正在分享：{name}',
+      nobodySharing: '無人分享',
+      waitingFriends: '等待朋友以代碼 {code} 加入 — 或立即開始分享。',
+      waitingShare: '等待有人分享…',
+      tagSharing: '分享中', tagHost: '房主', tagViewer: '觀眾', kickTitle: '將 {name} 移出房間',
+      inviteCopied: '邀請已複製：{text}', reactTitle: '反應 {emoji}',
+      pauseBtn: '⏸ 暫停', pauseOffGame: '⏸ 暫停（遊戲模式已停用）', pauseDisabledHost: '⏸ 暫停（房主已停用）',
+      voteBtnCount: '▶ 投票取消暫停（{votes}/{needed}）',
+      pauseTitleFreeze: '為所有人凍結串流', pauseTitleNobody: '暫時無人分享',
+      pauseTitleGame: '遊戲模式已停用暫停同步（內容類型由房主設定）',
+      pausedBy: '⏸ 由 {name} 暫停', pausedMeta: '於 {time} 暫停 · {ago} 前 · 所有人的串流已凍結',
+      rewindCounter: '由 {name} 暫停 — 請倒回約 {sec} 秒',
+      rewindConfirmed: '✓ 來源已暫停 — 倒回點約為 {sec} 秒',
+      aheadCounter: '串流現時比你的暫停點超前約 {sec} 秒',
+      aheadConfirmed: '房主已暫停來源 — 串流停在比你的暫停點超前約 {sec} 秒的位置',
+      votedBtn: '✓ 已投票取消暫停（{votes}/{needed}）', voteBtn: '投票取消暫停（{votes}/{needed}）',
+      voteMeta: '需要 {total} 位已連接成員的大多數（{needed} 票）。', votedNames: ' 已投票：{names}',
+      pausedForEveryone: '{name} 為所有人暫停了。',
+      hostPausedSourceMsg: '房主已暫停來源（倒回點 ≈ {sec} 秒）。',
+      resumedHost: '已由房主繼續。', resumedVote: '已由大多數投票繼續。', resumed: '已繼續。',
+      gameModeMsg: '遊戲模式：暫停同步已停用。', videoModeMsg: '影片模式：暫停同步已開啟。',
+      hostEnabledPause: '房主已啟用暫停。', hostDisabledPause: '房主已停用暫停。',
+      pausedToast: '⏸ 由 {name} 暫停 — 請倒回約 {sec} 秒並暫停你的來源。',
+      missedPrivate: '你於 {time} 暫停，在 {dur} 後繼續 — 你錯過了約 {missed} 的串流。',
+      missedSummary: '已繼續 — 串流比暫停點超前約 {sec} 秒；你錯過了約 {sec} 秒。',
+      missedSummaryConfirmed: '已繼續 — 房主已暫停來源，所以你錯過約 0 秒。',
+      codecNextShare: '編碼格式偏好會在你下次分享時生效。',
+      ceilingSuffix: ' 上限', audioVal: '{kbps} kb/s 立體聲 Opus',
+      uploadSending: '你正在傳送給 {n} 位觀眾 — 總上載 ≈ {total}（每位 {each}）。你的上載速度是上限。',
+      uploadAuto: '自動模式由 12 Mb/s 開始，並按最慢的觀眾調整（每位觀眾上限 {mbps} Mb/s）。',
+      uploadManual: '手動：每位觀眾 {mbps} Mb/s。4 位觀眾 ≈ {total} 上載。',
+      shareCancelled: '畫面分享已取消。', captureFailed: '無法擷取畫面：{msg}',
+      captureUnavailable: '此瀏覽器/環境無法使用 getDisplayMedia（需要 HTTPS 或 localhost）。',
+      loadingSources: '正在載入來源…', listSourcesFailed: '無法列出來源：{msg}', noneFound: '找不到任何項目。',
+      noAudioCaptured: '正在無音訊分享 — 未擷取到系統/分頁音訊。在 Chrome 中請勾選「分享系統/分頁音訊」。',
+      askingTakeover: '正在請求接手分享…', takeoverTimeout: '接手分享逾時。',
+      sendingHud: '傳送中 {rate} × {n} · 目標 {target}{auto}{codec}', autoSuffix: '（自動）',
+      receivingHud: '接收中 {rate}{res}',
+      dashSharer: '分享者：', dashNobody: '無人', dashTotalSent: ' · 總傳送 {rate}',
+      dashViewers: ' · {n}/{max} 位觀眾', dashGame: '🎮 遊戲（暫停已停用）', dashVideo: '🎬 影片',
+      dashPaused: ' · ⏸ 由 {name} 暫停（{votes}/{needed} 票）', dashNoViewers: '暫時無觀眾。',
+      colViewer: '觀眾', colState: '狀態', colSent: '傳送', colRtt: 'RTT', colLoss: '丟包',
+      colJitter: '抖動', colDropped: '掉幀 / 卡頓', colReceiving: '接收中',
+      droppedFreezes: '{d} 掉幀 · {f} 次凍結', droppedOnly: '{d} 掉幀',
+      leftRoom: '已離開房間。', videoBadge: '🎬 影片', gameBadge: '🎮 遊戲',
+    },
+  };
+  var THEME_NAMES_ZH = { cinema: '影院深色', honey: '蜜糖牛油', midnight: '午夜藍',
+    forest: '森林', plum: '梅子黑', paper: '紙白', slate: '石板灰' };
+  function tr(key, vars) {
+    var dict = STR[settings.lang] || STR.en;
+    var s = dict[key] != null ? dict[key] : (STR.en[key] != null ? STR.en[key] : key);
+    if (vars) Object.keys(vars).forEach(function (k) {
+      s = s.split('{' + k + '}').join(String(vars[k]));
+    });
+    return s;
+  }
+  function applyI18n() {
+    document.documentElement.lang = settings.lang === 'zh-HK' ? 'zh-HK' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      el.textContent = tr(el.dataset.i18n);
+    });
+    document.querySelectorAll('[data-i18n-ph]').forEach(function (el) {
+      el.placeholder = tr(el.dataset.i18nPh);
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach(function (el) {
+      el.title = tr(el.dataset.i18nTitle);
+    });
+    ['langSelect', 'langSelectLanding'].forEach(function (id) {
+      var el = $(id); if (el) el.value = settings.lang;
+    });
+    var sel = $('themeSelect');
+    if (sel) Array.from(sel.options).forEach(function (o) {
+      var th = THEMES.find(function (x) { return x[0] === o.value; });
+      if (th) o.textContent = settings.lang === 'zh-HK' ? (THEME_NAMES_ZH[th[0]] || th[1]) : th[1];
+    });
+    document.querySelectorAll('.swatch').forEach(function (b) {
+      var th = THEMES.find(function (x) { return x[0] === b.dataset.theme; });
+      if (th) b.title = settings.lang === 'zh-HK' ? (THEME_NAMES_ZH[th[0]] || th[1]) : th[1];
+    });
+    var hh = $('hostHint');
+    if (hh) hh.textContent = tr(isElectron ? 'hostHintElectron' : 'hostHintBrowser');
+    syncQualityLabels();
+    if (typeof S !== 'undefined' && S.joined) {
+      $('copyCode').textContent = tr('roomChip', { code: S.code });
+      $('roleBadge').textContent = tr(S.isHost ? 'host' : 'viewer');
+      renderRoomState(); renderDashboard();
+    }
+  }
+  function setLang(lang) {
+    settings.lang = lang === 'zh-HK' ? 'zh-HK' : 'en';
+    saveSettings();
+    applyI18n();
+  }
+
+  // ---------- state ----------
+  var S = {
+    peer: null, myId: '', isHost: false, code: '', password: '', myName: '',
+    members: new Map(),          // peerId -> {id,name,isHost}
+    hostConn: null,              // viewer -> host data connection
+    viewerConns: new Map(),      // host: peerId -> data connection
+    sharerId: '', sharerName: '',
+    localStream: null,           // when I am sharing (or captured, awaiting grant)
+    pendingTakeover: false,
+    outgoingCalls: new Map(),    // sharer: peerId -> MediaConnection
+    incomingCall: null,
+    joined: false, leaving: false,
+    // stats
+    lastOut: new Map(),          // peerId -> {bytes,ts}
+    lastIn: null,                // {bytes,ts,dropped,freezes}
+    viewerReports: new Map(),    // host: peerId -> latest viewer report
+    sharerReport: null,          // host: latest {from, perViewer:{}}
+    mySentStats: {},             // sharer: peerId -> sample
+    autoBps: 12000000,
+    statsTimer: null, autoTimer: null,
+    // pause sync (host is authoritative; viewers hold a snapshot)
+    pause: { paused: false, byId: '', byName: '', at: 0, votes: [],
+             contentType: 'video', enabled: true, latencyMs: 300,
+             sourceConfirmed: false, confirmedGoBackSec: 0 },
+    pauseVotes: new Set(),       // host only: peerIds voting to unpause
+    pauseTick: null,
+  };
+
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._h); toast._h = setTimeout(function () { t.classList.remove('show'); }, 3400);
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function systemMsg(text) {
+    var d = document.createElement('div'); d.className = 'msg system'; d.textContent = text;
+    $('chatLog').appendChild(d); $('chatLog').scrollTop = 1e9;
+  }
+  function chatMsg(name, text) {
+    var d = document.createElement('div'); d.className = 'msg';
+    d.innerHTML = '<span class="who"></span><span></span>';
+    d.children[0].textContent = name; d.children[1].textContent = text;
+    $('chatLog').appendChild(d); $('chatLog').scrollTop = 1e9;
+  }
+  function floatReaction(emoji, name) {
+    var el = document.createElement('div');
+    el.className = 'float-emoji'; el.textContent = emoji; el.title = name || '';
+    el.style.left = (8 + Math.random() * 84) + '%';
+    $('reactionLayer').appendChild(el);
+    setTimeout(function () { el.remove(); }, 2700);
+  }
+
+  // ---------- theme & quality UI ----------
+  function applyTheme(name) {
+    settings.theme = name;
+    document.documentElement.dataset.theme = name;
+    $('themeSelect').value = name;
+    document.querySelectorAll('.swatch').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.theme === name);
+    });
+    saveSettings();
+  }
+  function initSettingsUi() {
+    var sel = $('themeSelect');
+    THEMES.forEach(function (t) {
+      var o = document.createElement('option'); o.value = t[0]; o.textContent = t[1]; sel.appendChild(o);
+      var b = document.createElement('button');
+      b.className = 'swatch'; b.dataset.theme = t[0]; b.title = t[1]; b.style.background = t[2];
+      b.addEventListener('click', function () { applyTheme(t[0]); });
+      $('themeSwatches').appendChild(b);
+    });
+    sel.addEventListener('change', function () { applyTheme(sel.value); });
+    ['langSelect', 'langSelectLanding'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.addEventListener('change', function () { setLang(el.value); });
+    });
+    applyTheme(THEMES.some(function (t) { return t[0] === settings.theme; }) ? settings.theme : 'cinema');
+
+    $('qAuto').checked = !!settings.auto;
+    $('qBitrate').value = settings.bitrateMbps;
+    $('qRes').value = String(settings.resCap);
+    $('qFps').value = String(settings.fpsCap);
+    $('qCodec').value = settings.codec;
+    $('qHint').value = settings.hint;
+    $('qAudio').value = settings.audioKbps;
+    $('qAudioOn').checked = !!settings.audioOn;
+    $('volume').value = settings.volume;
+    syncQualityLabels();
+
+    $('qAuto').addEventListener('change', function () {
+      settings.auto = $('qAuto').checked; saveSettings(); syncQualityLabels(); applyQuality();
+    });
+    $('qBitrate').addEventListener('input', function () {
+      settings.bitrateMbps = parseFloat($('qBitrate').value); saveSettings(); syncQualityLabels(); applyQuality();
+    });
+    $('qRes').addEventListener('change', function () {
+      settings.resCap = parseInt($('qRes').value, 10); saveSettings(); applyTrackCaps(); applyQuality();
+    });
+    $('qFps').addEventListener('change', function () {
+      settings.fpsCap = parseInt($('qFps').value, 10); saveSettings(); applyTrackCaps(); applyQuality();
+    });
+    $('qCodec').addEventListener('change', function () {
+      settings.codec = $('qCodec').value; saveSettings();
+      if (S.localStream && S.sharerId === S.myId) toast(tr('codecNextShare'));
+    });
+    $('qHint').addEventListener('change', function () {
+      settings.hint = $('qHint').value; saveSettings(); applyTrackCaps(); applyQuality();
+    });
+    $('qAudio').addEventListener('input', function () {
+      settings.audioKbps = parseInt($('qAudio').value, 10); saveSettings(); syncQualityLabels(); applyQuality();
+    });
+    $('qAudioOn').addEventListener('change', function () {
+      settings.audioOn = $('qAudioOn').checked; saveSettings();
+    });
+    $('volume').addEventListener('input', function () {
+      settings.volume = parseInt($('volume').value, 10); saveSettings();
+      var v = $('stageVideo'); v.volume = settings.volume / 100; v.muted = settings.volume === 0;
+      if (settings.volume > 0) $('unmuteBtn').hidden = true;
+    });
+  }
+  function ceilingBps() { return Math.round(settings.bitrateMbps * 1e6); }
+  function targetBps() { return settings.auto ? Math.min(S.autoBps, ceilingBps()) : ceilingBps(); }
+  function syncQualityLabels() {
+    $('qBitrateVal').textContent = settings.bitrateMbps + ' Mb/s' + (settings.auto ? tr('ceilingSuffix') : '');
+    $('qAudioVal').textContent = tr('audioVal', { kbps: settings.audioKbps });
+    updateUploadNote();
+  }
+  function updateUploadNote() {
+    var viewers = Math.max(0, S.members.size - 1);
+    var el = $('qUpload'); if (!el) return;
+    if (S.sharerId === S.myId && viewers > 0) {
+      el.textContent = tr('uploadSending', { n: viewers, total: fmtBitrate(targetBps() * viewers), each: fmtBitrate(targetBps()) });
+    } else if (settings.auto) {
+      el.textContent = tr('uploadAuto', { mbps: settings.bitrateMbps });
+    } else {
+      el.textContent = tr('uploadManual', { mbps: settings.bitrateMbps, total: fmtBitrate(ceilingBps() * 4) });
+    }
+  }
+
+  // ---------- landing ----------
+  function landingError(msg) { $('landingError').textContent = msg || ''; }
+  function initLanding() {
+    $('createName').value = settings.name || '';
+    $('joinName').value = settings.name || '';
+    $('createCode').value = makeRoomCode();
+    $('hostHint').textContent = tr(isElectron ? 'hostHintElectron' : 'hostHintBrowser');
+    var params = new URLSearchParams(location.search);
+    if (params.get('room')) $('joinCode').value = normalizeCode(params.get('room'));
+    $('regenCode').addEventListener('click', function () { $('createCode').value = makeRoomCode(); });
+    $('createForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var code = normalizeCode($('createCode').value);
+      if (code.length < 4) return landingError(tr('codeTooShort'));
+      startRoom({ host: true, code: code, password: $('createPassword').value,
+        name: $('createName').value.trim() || 'Host' });
+    });
+    $('joinForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var code = normalizeCode($('joinCode').value);
+      if (code.length < 4) return landingError(tr('enterCode'));
+      startRoom({ host: false, code: code, password: $('joinPassword').value,
+        name: $('joinName').value.trim() || 'Guest' });
+    });
+    $('landingThemeBtn').addEventListener('click', function () {
+      // Settings live in the room panel; on the landing page just cycle themes.
+      var idx = THEMES.findIndex(function (t) { return t[0] === settings.theme; });
+      var next = THEMES[(idx + 1) % THEMES.length];
+      applyTheme(next[0]); toast(tr('themeIs', { name: settings.lang === 'zh-HK' ? (THEME_NAMES_ZH[next[0]] || next[1]) : next[1] }));
+    });
+  }
+
+  // ---------- peer setup ----------
+  function newPeer(id) {
+    if (typeof Peer === 'undefined') {
+      landingError(tr('peerjsFailed'));
+      return null;
+    }
+    var opts = { debug: 1, config: ICE };
+    return id ? new Peer(id, opts) : new Peer(opts);
+  }
+  function sdpTransform(sdp) {
+    return mungeSdp(sdp, { audioKbps: settings.audioKbps, codec: settings.codec });
+  }
+
+  function startRoom(opts) {
+    landingError('');
+    S.isHost = opts.host; S.code = opts.code; S.password = opts.password || '';
+    S.myName = opts.name; S.leaving = false; S.joined = false;
+    settings.name = opts.name; saveSettings();
+    toast(tr(opts.host ? 'creatingRoom' : 'joiningRoom'));
+
+    S.peer = opts.host ? newPeer(hostPeerId(opts.code)) : newPeer(null);
+    if (!S.peer) return;
+
+    S.peer.on('open', function (id) {
+      S.myId = id;
+      if (S.isHost) {
+        S.members.set(id, { id: id, name: S.myName, isHost: true });
+        enterRoom();
+        systemMsg(tr('roomCreated', { code: S.code,
+          andPassword: S.password ? tr('andPassword') : '', max: MAX_VIEWERS }));
+      } else {
+        connectToHost();
+      }
+    });
+    S.peer.on('connection', onIncomingData);
+    S.peer.on('call', onIncomingCall);
+    S.peer.on('error', function (err) {
+      var type = err && err.type;
+      if (type === 'unavailable-id') {
+        landingError(tr('codeInUse'));
+        teardownPeer();
+      } else if (type === 'peer-unavailable') {
+        if (!S.joined) { landingError(tr('roomNotFound')); teardownPeer(); }
+      } else if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed') {
+        if (S.joined) toast(tr('signalingHiccup'));
+        else { landingError(tr('signalingDown')); teardownPeer(); }
+      } else if (type === 'browser-incompatible') {
+        landingError(tr('browserIncompatible'));
+        teardownPeer();
+      } else {
+        console.warn('Peer error', err);
+        if (!S.joined) landingError(tr('connError', { msg: err && err.message ? err.message : type }));
+      }
+    });
+    S.peer.on('disconnected', function () {
+      if (!S.leaving && S.peer && !S.peer.destroyed) { try { S.peer.reconnect(); } catch (e) {} }
+    });
+  }
+
+  function connectToHost() {
+    var conn = S.peer.connect(hostPeerId(S.code), { reliable: true });
+    S.hostConn = conn;
+    var helloSent = false;
+    conn.on('open', function () {
+      helloSent = true;
+      conn.send({ type: 'hello', name: S.myName, password: S.password });
+    });
+    conn.on('data', function (msg) { onHostMessage(msg); });
+    conn.on('close', function () {
+      if (S.leaving) return;
+      if (S.joined) { toast(tr('hostLeft')); leaveRoom(true); }
+      else if (helloSent) { landingError(tr('closedByHost')); teardownPeer(); }
+    });
+    conn.on('error', function () {
+      if (!S.joined) { landingError(tr('couldNotConnect')); teardownPeer(); }
+    });
+    setTimeout(function () {
+      if (!S.joined && !S.leaving && S.hostConn === conn) {
+        landingError(tr('joinTimeout'));
+        teardownPeer();
+      }
+    }, 15000);
+  }
+
+  // Host side: a viewer opened a data connection. Nothing counts until
+  // the hello handshake (name + password) passes.
+  function onIncomingData(conn) {
+    if (!S.isHost) { conn.close(); return; }
+    var authed = false;
+    conn.on('data', function (msg) {
+      if (!msg || typeof msg.type !== 'string') return;
+      if (!authed) {
+        if (msg.type !== 'hello') return;
+        var viewerCount = S.members.size - 1;
+        if (S.password && msg.password !== S.password) {
+          conn.send({ type: 'reject', reasonKey: 'wrongPassword', reason: 'Wrong password.' });
+          setTimeout(function () { conn.close(); }, 150);
+          return;
+        }
+        if (viewerCount >= MAX_VIEWERS) {
+          conn.send({ type: 'reject', reasonKey: 'roomFull', max: MAX_VIEWERS, reason: 'Room is full.' });
+          setTimeout(function () { conn.close(); }, 150);
+          return;
+        }
+        authed = true;
+        var name = String(msg.name || 'Guest').slice(0, 24) || 'Guest';
+        S.members.set(conn.peer, { id: conn.peer, name: name, isHost: false });
+        S.viewerConns.set(conn.peer, conn);
+        conn.send({ type: 'welcome', code: S.code, hostId: S.myId,
+          sharerId: S.sharerId, sharerName: S.sharerName, members: memberList(), pause: pauseSnapshot() });
+        broadcastMembers();
+        systemMsg(tr('joinedMsg', { name: name }));
+        // If someone is already sharing, ask them to call the newcomer too.
+        if (S.sharerId === S.myId && S.localStream) callViewer(conn.peer);
+        else if (S.sharerId) sendToSharer({ type: 'call-newcomer', peerId: conn.peer });
+        renderMembers(); updateUploadNote();
+        return;
+      }
+      onViewerMessage(conn.peer, msg);
+    });
+    conn.on('close', function () { removeMember(conn.peer, 'left'); });
+  }
+
+  function removeMember(peerId, why) {
+    if (!S.members.has(peerId)) return;
+    var m = S.members.get(peerId);
+    S.members.delete(peerId); S.viewerConns.delete(peerId);
+    S.viewerReports.delete(peerId); S.lastOut.delete(peerId);
+    closeOutgoing(peerId);
+    if (S.sharerId === peerId) {
+      S.sharerId = ''; S.sharerName = '';
+      broadcast({ type: 'sharer', sharerId: '', sharerName: '' });
+      clearStage();
+      if (S.pause.paused) hostResume('sharing-stopped', '');
+    }
+    S.pauseVotes.delete(peerId);
+    broadcastMembers();
+    systemMsg(tr(why === 'kicked' ? 'removedMsg' : 'leftMsg', { name: m ? m.name : tr('aViewer') }));
+    renderMembers(); updateUploadNote(); renderDashboard(); renderPause();
+    // A departure can complete a majority with the votes already cast.
+    if (S.pause.paused && S.pauseVotes.size >= majorityNeeded()) hostResume('vote', '');
+  }
+
+  // ---------- pause sync (host-authoritative state machine) ----------
+  function majorityNeeded() { return Math.floor(S.members.size / 2) + 1; }
+  function pauseSnapshot() {
+    return { paused: S.pause.paused, byId: S.pause.byId, byName: S.pause.byName,
+      at: S.pause.at, votes: Array.from(S.pauseVotes),
+      contentType: S.pause.contentType, enabled: S.pause.enabled,
+      latencyMs: S.pause.latencyMs || 300,
+      sourceConfirmed: !!S.pause.sourceConfirmed,
+      confirmedGoBackSec: S.pause.confirmedGoBackSec || 0 };
+  }
+  function broadcastPause(resumeInfo) {
+    var snap = pauseSnapshot();
+    broadcast({ type: 'pause-state', pause: snap, resumeInfo: resumeInfo || null });
+    applyPauseState(snap, resumeInfo);
+  }
+  /* Estimated one-way stream latency to a viewer: RTT/2 from the
+     sharer's stats plus that viewer's jitter-buffer delay. Falls back
+     to 300 ms when no stats have landed yet. */
+  function estimateLatencyMs(peerId) {
+    var sent = S.sharerId === S.myId ? S.mySentStats
+      : (S.sharerReport ? S.sharerReport.perViewer : {});
+    var rtt = sent[peerId] && sent[peerId].rttMs;
+    var report = S.viewerReports.get(peerId);
+    var jb = report && report.jitterBufferMs;
+    var est = (rtt != null ? rtt / 2 : 150) + (jb != null ? jb : 150);
+    return Math.round(clamp(est, 50, 5000));
+  }
+  function goBackSec() {
+    return (Date.now() - S.pause.at) / 1000 + (S.pause.latencyMs || 300) / 1000;
+  }
+  function hostConfirmSource() {
+    if (!S.isHost || !S.pause.paused || S.pause.sourceConfirmed) return;
+    S.pause.sourceConfirmed = true;
+    S.pause.confirmedGoBackSec = Math.ceil(goBackSec());
+    systemMsg(tr('hostPausedSourceMsg', { sec: S.pause.confirmedGoBackSec }));
+    broadcastPause(null);
+  }
+  function hostPause(peerId, name) {
+    if (!S.isHost || S.pause.paused) return;
+    if (S.pause.contentType === 'game') return;
+    if (!S.pause.enabled && peerId !== S.myId) return;
+    if (!S.sharerId) return;
+    S.pause.paused = true; S.pause.byId = peerId; S.pause.byName = name;
+    S.pause.at = Date.now(); S.pauseVotes.clear();
+    S.pause.latencyMs = estimateLatencyMs(peerId);
+    S.pause.sourceConfirmed = false; S.pause.confirmedGoBackSec = 0;
+    systemMsg(tr('pausedForEveryone', { name: name }));
+    broadcastPause(null);
+  }
+  function hostVote(peerId, vote) {
+    if (!S.isHost || !S.pause.paused) return;
+    if (vote) S.pauseVotes.add(peerId); else S.pauseVotes.delete(peerId);
+    if (S.pauseVotes.size >= majorityNeeded()) hostResume('vote', peerId);
+    else broadcastPause(null);
+  }
+  function hostResume(reason, actorId) {
+    if (!S.isHost || !S.pause.paused) return;
+    var info = { byId: S.pause.byId, byName: S.pause.byName, at: S.pause.at,
+      resumedAt: Date.now(), durationMs: Date.now() - S.pause.at,
+      aheadSec: Math.ceil(goBackSec()), sourceConfirmed: !!S.pause.sourceConfirmed,
+      reason: reason, actorId: actorId || '' };
+    S.pause.paused = false; S.pause.byId = ''; S.pause.byName = ''; S.pause.at = 0;
+    S.pause.sourceConfirmed = false; S.pause.confirmedGoBackSec = 0;
+    S.pauseVotes.clear();
+    systemMsg(tr(reason === 'host' ? 'resumedHost' : reason === 'vote' ? 'resumedVote' : 'resumed'));
+    broadcastPause(info);
+  }
+  function hostSetContentType(type) {
+    if (!S.isHost) return;
+    S.pause.contentType = type === 'game' ? 'game' : 'video';
+    if (S.pause.contentType === 'game' && S.pause.paused) { hostResume('host', S.myId); return; }
+    systemMsg(tr(S.pause.contentType === 'game' ? 'gameModeMsg' : 'videoModeMsg'));
+    broadcastPause(null);
+  }
+  function hostKick(peerId) {
+    if (!S.isHost || peerId === S.myId) return;
+    var conn = S.viewerConns.get(peerId);
+    if (conn && conn.open) conn.send({ type: 'kicked', reasonKey: 'kickedReason', reason: 'You were removed from the room by the host.' });
+    setTimeout(function () {
+      if (conn) { try { conn.close(); } catch (e) {} }
+      removeMember(peerId, 'kicked');
+    }, 250);
+  }
+  function fmtClock(ts) {
+    var d = new Date(ts);
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function fmtDuration(ms) {
+    var sec = Math.round(ms / 1000);
+    if (sec < 60) return sec + 's';
+    return Math.floor(sec / 60) + 'm' + String(sec % 60).padStart(2, '0') + 's';
+  }
+  function applyPauseState(snap, resumeInfo) {
+    if (!snap) return;
+    var wasPaused = S.pause.paused;
+    S.pause = Object.assign({}, S.pause, snap);
+    if (S.isHost) { /* host votes live in S.pauseVotes; snapshot already reflects them */ }
+    if (S.pause.paused && !wasPaused) freezeStage();
+    if (!S.pause.paused && wasPaused) unfreezeStage();
+    if (S.pause.paused && !wasPaused && S.isHost && S.pause.byId !== S.myId) {
+      toast(tr('pausedToast', { name: S.pause.byName, sec: Math.ceil(goBackSec()) }));
+    }
+    // Final missed-seconds summary for viewers when unpaused. The
+    // person who paused gets the private detailed version (only when
+    // others resumed); other viewers get the generic ahead/missed
+    // summary. The host controls the source, so no marker for them.
+    if (resumeInfo && !S.isHost && resumeInfo.reason !== 'sharing-stopped') {
+      if (resumeInfo.byId === S.myId && resumeInfo.actorId !== S.myId) {
+        $('missedText').textContent = tr('missedPrivate', {
+          time: fmtClock(resumeInfo.at), dur: fmtDuration(resumeInfo.durationMs),
+          missed: resumeInfo.sourceConfirmed ? '0s' : fmtDuration(resumeInfo.durationMs) });
+        $('missedMarker').hidden = false;
+      } else if (resumeInfo.byId !== S.myId) {
+        $('missedText').textContent = resumeInfo.sourceConfirmed
+          ? tr('missedSummaryConfirmed')
+          : tr('missedSummary', { sec: resumeInfo.aheadSec != null
+              ? resumeInfo.aheadSec : Math.round(resumeInfo.durationMs / 1000) });
+        $('missedMarker').hidden = false;
+      }
+    }
+    renderPause();
+  }
+  function freezeStage() {
+    var v = $('stageVideo'), c = $('freezeCanvas');
+    try {
+      if (v.videoWidth && v.readyState >= 2) {
+        c.width = v.videoWidth; c.height = v.videoHeight;
+        c.getContext('2d').drawImage(v, 0, 0);
+        c.hidden = false;
+      }
+    } catch (e) { /* paused video element still holds its last frame */ }
+    try { v.pause(); } catch (e) {}
+    v.muted = true;
+  }
+  function unfreezeStage() {
+    $('freezeCanvas').hidden = true;
+    var v = $('stageVideo');
+    if (v.srcObject) {
+      v.muted = S.sharerId === S.myId || settings.volume === 0;
+      v.volume = settings.volume / 100;
+      var p = v.play();
+      if (p && p.catch) p.catch(function () {
+        v.muted = true; if (S.sharerId !== S.myId) $('unmuteBtn').hidden = false;
+        v.play().catch(function () {});
+      });
+    }
+  }
+  function renderPause() {
+    var p = S.pause;
+    $('contentBadge').textContent = tr(p.contentType === 'game' ? 'gameBadge' : 'videoBadge');
+    var btn = $('pauseBtn');
+    var needed = majorityNeeded();
+    var votes = (p.votes || []).length;
+    if (p.paused) {
+      btn.textContent = tr('voteBtnCount', { votes: votes, needed: needed });
+      btn.disabled = false;
+      btn.title = tr('pausedBy', { name: p.byName });
+    } else if (p.contentType === 'game') {
+      btn.textContent = tr('pauseOffGame');
+      btn.disabled = true;
+      btn.title = tr('pauseTitleGame');
+    } else if (!p.enabled && !S.isHost) {
+      btn.textContent = tr('pauseDisabledHost');
+      btn.disabled = true;
+    } else {
+      btn.textContent = tr('pauseBtn');
+      btn.disabled = !S.sharerId;
+      btn.title = tr(S.sharerId ? 'pauseTitleFreeze' : 'pauseTitleNobody');
+    }
+    $('pauseOverlay').hidden = !p.paused;
+    if (p.paused) {
+      $('pauseTitle').textContent = tr('pausedBy', { name: p.byId === S.myId ? tr('you') : p.byName });
+      $('pauseMeta').textContent = tr('pausedMeta', { time: fmtClock(p.at), ago: fmtDuration(Date.now() - p.at) });
+      $('pauseHostPrompt').hidden = !(S.isHost || S.sharerId === S.myId);
+      var showRewind = S.isHost || S.sharerId === S.myId;
+      $('pauseRewind').hidden = !showRewind;
+      if (showRewind) {
+        $('pauseRewind').textContent = p.sourceConfirmed
+          ? tr('rewindConfirmed', { sec: p.confirmedGoBackSec })
+          : tr('rewindCounter', { name: p.byName, sec: Math.ceil(goBackSec()) });
+      }
+      $('sourcePausedBtn').hidden = !(S.isHost && !p.sourceConfirmed);
+      var showAhead = !S.isHost && S.sharerId !== S.myId;
+      $('pauseAhead').hidden = !showAhead;
+      if (showAhead) {
+        $('pauseAhead').textContent = p.sourceConfirmed
+          ? tr('aheadConfirmed', { sec: p.confirmedGoBackSec })
+          : tr('aheadCounter', { sec: Math.ceil(goBackSec()) });
+      }
+      var iVoted = (p.votes || []).includes(S.myId);
+      $('voteBtn').textContent = tr(iVoted ? 'votedBtn' : 'voteBtn', { votes: votes, needed: needed });
+      $('hostResumeBtn').hidden = !S.isHost;
+      var voterNames = (p.votes || []).map(function (id) {
+        var m = S.members.get(id); return m ? m.name : '?';
+      });
+      $('voteMeta').textContent = tr('voteMeta', { total: S.members.size, needed: needed }) +
+        (voterNames.length ? tr('votedNames', { names: voterNames.join(', ') }) : '');
+      if (!S.pauseTick) S.pauseTick = setInterval(renderPause, 1000);
+    } else if (S.pauseTick) {
+      clearInterval(S.pauseTick); S.pauseTick = null;
+    }
+    if (S.isHost) {
+      $('contentTypeSelect').value = p.contentType;
+      $('pauseEnabledCheck').checked = !!p.enabled;
+    }
+  }
+
+  function memberList() {
+    return Array.from(S.members.values()).map(function (m) {
+      return { id: m.id, name: m.name, isHost: !!m.isHost };
+    });
+  }
+  function broadcast(msg) {
+    S.viewerConns.forEach(function (conn) { if (conn.open) conn.send(msg); });
+  }
+  function broadcastMembers() { broadcast({ type: 'members', members: memberList() }); }
+  function sendToHost(msg) { if (S.hostConn && S.hostConn.open) S.hostConn.send(msg); }
+  function sendToSharer(msg) {
+    if (S.sharerId === S.myId) return;
+    var conn = S.viewerConns.get(S.sharerId);
+    if (conn && conn.open) conn.send(msg);
+  }
+
+  // Host receives from an authed viewer.
+  function onViewerMessage(peerId, msg) {
+    var member = S.members.get(peerId);
+    var name = member ? member.name : 'Guest';
+    switch (msg.type) {
+      case 'chat': {
+        var text = String(msg.text || '').slice(0, 500);
+        if (!text) return;
+        chatMsg(name, text);
+        broadcast({ type: 'chat', name: name, text: text });
+        break;
+      }
+      case 'reaction': {
+        var emoji = String(msg.emoji || '').slice(0, 8);
+        if (!emoji) return;
+        floatReaction(emoji, name);
+        broadcast({ type: 'reaction', name: name, emoji: emoji });
+        break;
+      }
+      case 'takeover-request': grantTakeover(peerId, name); break;
+      case 'pause-request': hostPause(peerId, name); break;
+      case 'unpause-vote': hostVote(peerId, !!msg.vote); break;
+      case 'stop-sharing':
+        if (S.sharerId === peerId) setSharer('', '', true);
+        break;
+      case 'viewer-stats':
+        S.viewerReports.set(peerId, Object.assign({ at: Date.now() }, msg.stats || {}));
+        renderDashboard();
+        break;
+      case 'sharer-stats':
+        if (S.sharerId === peerId) {
+          S.sharerReport = { from: peerId, perViewer: msg.perViewer || {}, at: Date.now() };
+          renderDashboard();
+        }
+        break;
+      case 'leave': {
+        var conn = S.viewerConns.get(peerId);
+        if (conn) conn.close();
+        break;
+      }
+    }
+  }
+
+  // Viewer receives from host.
+  function onHostMessage(msg) {
+    if (!msg || typeof msg.type !== 'string') return;
+    switch (msg.type) {
+      case 'reject':
+        landingError(msg.reasonKey ? tr(msg.reasonKey, { max: msg.max || MAX_VIEWERS }) : (msg.reason || tr('rejected')));
+        teardownPeer();
+        break;
+      case 'welcome':
+        S.joined = true;
+        S.members = new Map((msg.members || []).map(function (m) { return [m.id, m]; }));
+        S.sharerId = msg.sharerId || ''; S.sharerName = msg.sharerName || '';
+        if (msg.pause) S.pause = Object.assign(S.pause, msg.pause);
+        enterRoom();
+        systemMsg(tr('joinedRoom', { code: S.code }) +
+          (S.sharerId ? tr('joinedSharing', { name: S.sharerName }) : tr('joinedNobody')));
+        break;
+      case 'members':
+        S.members = new Map((msg.members || []).map(function (m) { return [m.id, m]; }));
+        renderMembers(); updateUploadNote();
+        break;
+      case 'chat':
+        if (msg.name !== S.myName || true) chatMsg(msg.name, msg.text);
+        break;
+      case 'reaction': floatReaction(msg.emoji, msg.name); break;
+      case 'sharer': {
+        var wasMe = S.sharerId === S.myId;
+        S.sharerId = msg.sharerId || ''; S.sharerName = msg.sharerName || '';
+        if (wasMe && S.sharerId !== S.myId) stopLocalSharing(false);
+        if (!S.sharerId) clearStage();
+        if (S.pendingTakeover && S.sharerId === S.myId) {
+          S.pendingTakeover = false;
+          beginCallingEveryone();
+        }
+        renderRoomState();
+        if (S.sharerId) systemMsg(tr('nowSharing', { name: S.sharerName }));
+        break;
+      }
+      case 'call-newcomer':
+        if (S.sharerId === S.myId && S.localStream) callViewer(msg.peerId);
+        break;
+      case 'pause-state': applyPauseState(msg.pause, msg.resumeInfo); break;
+      case 'kicked':
+        landingError(msg.reasonKey ? tr(msg.reasonKey) : (msg.reason || tr('kickedReason')));
+        leaveRoom(true);
+        break;
+      case 'takeover-denied':
+        S.pendingTakeover = false;
+        discardCapture();
+        toast(msg.reason || tr('takeoverDenied'));
+        renderRoomState();
+        break;
+    }
+  }
+
+  function grantTakeover(peerId, name) {
+    // Anyone may take over; one sharer at a time. Previous sharer is
+    // told via the sharer broadcast and stops their tracks/calls.
+    setSharer(peerId, name, true);
+  }
+  function setSharer(peerId, name, announce) {
+    var prev = S.sharerId;
+    S.sharerId = peerId; S.sharerName = name;
+    if (prev === S.myId && peerId !== S.myId) stopLocalSharing(false);
+    if (!peerId) clearStage();
+    if (!peerId && S.isHost && S.pause.paused) hostResume('sharing-stopped', '');
+    if (announce && S.isHost) broadcast({ type: 'sharer', sharerId: peerId, sharerName: name });
+    if (peerId) systemMsg(tr('nowSharing', { name: name }));
+    else if (prev) systemMsg(tr('sharingStopped'));
+    renderRoomState(); renderDashboard();
+  }
+
+  // ---------- room UI ----------
+  function enterRoom() {
+    S.joined = true;
+    $('landing').hidden = true;
+    $('room').hidden = false;
+    $('copyCode').textContent = tr('roomChip', { code: S.code });
+    $('roleBadge').textContent = tr(S.isHost ? 'host' : 'viewer');
+    $('dashboardBtn').hidden = !S.isHost;
+    if (S.isHost) $('dashboardPanel').hidden = false;
+    renderRoomState(); renderMembers(); renderDashboard(); renderPause();
+    if (S.pause.paused) freezeStage();
+    startStatsLoops();
+  }
+  function renderRoomState() {
+    var iShare = S.sharerId === S.myId && !!S.localStream;
+    $('shareBtn').hidden = iShare;
+    $('shareBtn').textContent = tr(S.sharerId && S.sharerId !== S.myId ? 'takeOver' : 'shareScreen');
+    $('stopShareBtn').hidden = !iShare;
+    $('sharerBadge').textContent = S.sharerId
+      ? (S.sharerId === S.myId ? tr('sharingYou') : tr('sharingName', { name: S.sharerName }))
+      : tr('nobodySharing');
+    $('stageEmpty').hidden = !!S.sharerId;
+    $('stageEmptyText').textContent = S.members.size <= 1
+      ? tr('waitingFriends', { code: S.code }) : tr('waitingShare');
+    renderMembers(); updateUploadNote(); renderPause();
+  }
+  function renderMembers() {
+    var wrap = $('members'); wrap.innerHTML = '';
+    S.members.forEach(function (m) {
+      var d = document.createElement('span');
+      d.className = 'member' + (m.id === S.sharerId ? ' sharing' : '');
+      d.textContent = m.name + (m.id === S.myId ? ' (' + tr('you') + ')' : '');
+      var tag = document.createElement('span'); tag.className = 'tag';
+      tag.textContent = tr(m.id === S.sharerId ? 'tagSharing' : (m.isHost ? 'tagHost' : 'tagViewer'));
+      d.appendChild(tag);
+      if (S.isHost && m.id !== S.myId) {
+        var kb = document.createElement('button');
+        kb.className = 'kick'; kb.textContent = '✕'; kb.title = tr('kickTitle', { name: m.name });
+        kb.addEventListener('click', function () { hostKick(m.id); });
+        d.appendChild(kb);
+      }
+      wrap.appendChild(d);
+    });
+  }
+  function clearStage() {
+    var v = $('stageVideo');
+    if (S.sharerId !== S.myId) { v.srcObject = null; }
+    $('hudStats').textContent = '';
+    $('unmuteBtn').hidden = true;
+    renderRoomState();
+  }
+  function showStream(stream, mine) {
+    var v = $('stageVideo');
+    v.srcObject = stream;
+    v.muted = !!mine || settings.volume === 0;
+    v.volume = settings.volume / 100;
+    $('stageEmpty').hidden = true;
+    var p = v.play();
+    if (p && p.catch) p.catch(function () {
+      if (!mine) { v.muted = true; $('unmuteBtn').hidden = false; v.play().catch(function () {}); }
+    });
+    if (S.pause.paused) setTimeout(freezeStage, 350);
+  }
+
+  function togglePanel(id) {
+    ['qualityPanel', 'dashboardPanel', 'settingsPanel'].forEach(function (p) {
+      if (p === id) $(p).hidden = !$(p).hidden;
+      else if (p !== 'dashboardPanel' || !S.isHost) $(p).hidden = true;
+    });
+  }
+  function initRoomUi() {
+    $('copyCode').addEventListener('click', function () {
+      var invite = /^https?:$/.test(location.protocol)
+        ? location.origin + location.pathname + '?room=' + S.code
+        : 'ScreenRoom code: ' + S.code;
+      var text = S.isHost && S.password ? invite + '  (password: ' + S.password + ')' : invite;
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(
+        function () { toast(tr('inviteCopied', { text: text })); },
+        function () { toast(text); });
+      else toast(text);
+    });
+    $('shareBtn').addEventListener('click', requestShare);
+    $('emptyShareBtn').addEventListener('click', requestShare);
+    $('stopShareBtn').addEventListener('click', function () {
+      stopLocalSharing(true);
+    });
+    $('qualityBtn').addEventListener('click', function () { togglePanel('qualityPanel'); });
+    $('dashboardBtn').addEventListener('click', function () { togglePanel('dashboardPanel'); renderDashboard(); });
+    $('settingsBtn').addEventListener('click', function () { togglePanel('settingsPanel'); });
+    $('chatToggleBtn').addEventListener('click', function () {
+      var p = $('chatPanel'); p.hidden = !p.hidden;
+      if (!p.hidden) $('chatInput').focus();
+    });
+    $('leaveBtn').addEventListener('click', function () { leaveRoom(false); });
+    function pauseAction() {
+      if (S.pause.paused) {
+        var voted = !(S.pause.votes || []).includes(S.myId);
+        if (S.isHost) hostVote(S.myId, voted);
+        else sendToHost({ type: 'unpause-vote', vote: voted });
+      } else if (S.isHost) hostPause(S.myId, S.myName);
+      else sendToHost({ type: 'pause-request' });
+    }
+    $('pauseBtn').addEventListener('click', pauseAction);
+    $('voteBtn').addEventListener('click', pauseAction);
+    $('hostResumeBtn').addEventListener('click', function () { hostResume('host', S.myId); });
+    $('sourcePausedBtn').addEventListener('click', hostConfirmSource);
+    $('contentTypeSelect').addEventListener('change', function () {
+      hostSetContentType($('contentTypeSelect').value);
+    });
+    $('pauseEnabledCheck').addEventListener('change', function () {
+      if (!S.isHost) return;
+      S.pause.enabled = $('pauseEnabledCheck').checked;
+      systemMsg(tr(S.pause.enabled ? 'hostEnabledPause' : 'hostDisabledPause'));
+      broadcastPause(null);
+    });
+    $('missedClose').addEventListener('click', function () { $('missedMarker').hidden = true; });
+    $('unmuteBtn').addEventListener('click', function () {
+      var v = $('stageVideo'); v.muted = false; v.volume = settings.volume / 100 || 1;
+      $('unmuteBtn').hidden = true; v.play().catch(function () {});
+    });
+    $('fullscreenBtn').addEventListener('click', function () {
+      var el = $('stage');
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (el.requestFullscreen) el.requestFullscreen();
+    });
+    $('chatForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var text = $('chatInput').value.trim().slice(0, 500);
+      if (!text) return;
+      $('chatInput').value = '';
+      if (S.isHost) { chatMsg(S.myName, text); broadcast({ type: 'chat', name: S.myName, text: text }); }
+      else sendToHost({ type: 'chat', text: text }); // host echoes back with our name
+    });
+    var emojis = ['😂', '❤️', '👏', '🔥', '😮', '👍', '🍿'];
+    emojis.forEach(function (emoji) {
+      var b = document.createElement('button');
+      b.textContent = emoji; b.title = tr('reactTitle', { emoji: emoji });
+      b.addEventListener('click', function () {
+        if (S.isHost) { floatReaction(emoji, S.myName); broadcast({ type: 'reaction', name: S.myName, emoji: emoji }); }
+        else sendToHost({ type: 'reaction', emoji: emoji });
+      });
+      $('reactionBar').appendChild(b);
+    });
+    $('pickerClose').addEventListener('click', function () { $('picker').hidden = true; });
+  }
+
+  // ---------- capture ----------
+  function captureConstraints() {
+    var video = { frameRate: { ideal: settings.fpsCap, max: settings.fpsCap } };
+    if (settings.resCap > 0) {
+      video.height = { ideal: settings.resCap, max: settings.resCap };
+      video.width = { ideal: Math.round(settings.resCap * 16 / 9), max: Math.round(settings.resCap * 16 / 9) };
+    }
+    return {
+      video: video,
+      audio: settings.audioOn ? {
+        echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+        channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 },
+      } : false,
+    };
+  }
+
+  function requestShare() {
+    if (S.pendingTakeover) return;
+    if (isElectron) openPicker();
+    else captureBrowser().then(onCaptured).catch(captureError);
+  }
+  function captureError(err) {
+    if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
+      toast(tr('shareCancelled'));
+    } else {
+      toast(tr('captureFailed', { msg: err && err.message ? err.message : err }));
+    }
+    discardCapture(); renderRoomState();
+  }
+  function captureBrowser() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      return Promise.reject(new Error(tr('captureUnavailable')));
+    }
+    return navigator.mediaDevices.getDisplayMedia(captureConstraints());
+  }
+
+  function openPicker() {
+    $('pickerAudio').checked = settings.audioOn;
+    $('picker').hidden = false;
+    $('pickerScreens').innerHTML = '<p class="hint">' + esc(tr('loadingSources')) + '</p>';
+    $('pickerWindows').innerHTML = '';
+    window.screenRoomDesktop.getSources().then(function (sources) {
+      var screens = sources.filter(function (s) { return s.kind === 'screen'; });
+      var windows = sources.filter(function (s) { return s.kind === 'window'; });
+      fillPicker($('pickerScreens'), screens);
+      fillPicker($('pickerWindows'), windows);
+    }).catch(function (err) {
+      $('pickerScreens').innerHTML = '<p class="error">' + esc(tr('listSourcesFailed', { msg: err.message || err })) + '</p>';
+    });
+  }
+  function fillPicker(wrap, sources) {
+    wrap.innerHTML = sources.length ? '' : '<p class="hint">' + esc(tr('noneFound')) + '</p>';
+    sources.forEach(function (src) {
+      var b = document.createElement('button');
+      b.className = 'source';
+      b.innerHTML = (src.thumbnail ? '<img alt="">' : '') + '<span class="src-name"></span>';
+      if (src.thumbnail) b.querySelector('img').src = src.thumbnail;
+      b.querySelector('.src-name').textContent = src.name;
+      b.title = src.name;
+      b.addEventListener('click', function () {
+        $('picker').hidden = true;
+        var wantAudio = $('pickerAudio').checked;
+        settings.audioOn = wantAudio; $('qAudioOn').checked = wantAudio; saveSettings();
+        window.screenRoomDesktop.setPendingSource(src.id, wantAudio)
+          .then(function () { return navigator.mediaDevices.getDisplayMedia(captureConstraints()); })
+          .then(onCaptured)
+          .catch(function (err) {
+            // Fallback: classic desktopCapturer getUserMedia path (no loopback audio guarantee).
+            var c = captureConstraints();
+            var legacy = {
+              audio: wantAudio ? { mandatory: { chromeMediaSource: 'desktop' } } : false,
+              video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: src.id,
+                maxFrameRate: settings.fpsCap } },
+            };
+            if (settings.resCap > 0) {
+              legacy.video.mandatory.maxHeight = settings.resCap;
+              legacy.video.mandatory.maxWidth = Math.round(settings.resCap * 16 / 9);
+            }
+            void c;
+            return navigator.mediaDevices.getUserMedia(legacy).then(onCaptured);
+          })
+          .catch(captureError);
+      });
+      wrap.appendChild(b);
+    });
+  }
+
+  function onCaptured(stream) {
+    discardCapture();
+    S.localStream = stream;
+    applyTrackCaps();
+    var vt = stream.getVideoTracks()[0];
+    if (vt) {
+      vt.addEventListener('ended', function () {
+        if (S.sharerId === S.myId) stopLocalSharing(true);
+        else { discardCapture(); renderRoomState(); }
+      });
+    }
+    if (!stream.getAudioTracks().length && settings.audioOn) {
+      toast(tr('noAudioCaptured'));
+    }
+    showStream(stream, true);
+    if (S.isHost) {
+      setSharer(S.myId, S.myName, true);
+      beginCallingEveryone();
+    } else {
+      // Capture first, then ask — a cancelled picker never blanks the room.
+      S.pendingTakeover = true;
+      toast(tr('askingTakeover'));
+      sendToHost({ type: 'takeover-request' });
+      setTimeout(function () {
+        if (S.pendingTakeover) {
+          S.pendingTakeover = false; discardCapture();
+          toast(tr('takeoverTimeout')); renderRoomState();
+        }
+      }, 10000);
+    }
+    renderRoomState();
+  }
+  function discardCapture() {
+    if (S.localStream) {
+      S.localStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+      S.localStream = null;
+    }
+  }
+  function stopLocalSharing(announce) {
+    S.outgoingCalls.forEach(function (call) { try { call.close(); } catch (e) {} });
+    S.outgoingCalls.clear(); S.lastOut.clear(); S.mySentStats = {};
+    discardCapture();
+    S.pendingTakeover = false;
+    if (S.sharerId === S.myId) {
+      if (S.isHost) setSharer('', '', announce);
+      else {
+        S.sharerId = ''; S.sharerName = '';
+        if (announce) sendToHost({ type: 'stop-sharing' });
+      }
+    }
+    clearStage(); renderRoomState(); renderDashboard();
+  }
+
+  // ---------- media mesh (sharer -> everyone) ----------
+  function beginCallingEveryone() {
+    S.autoBps = Math.min(12000000, ceilingBps());
+    S.members.forEach(function (m) {
+      if (m.id !== S.myId) callViewer(m.id);
+    });
+    applyQuality(); updateUploadNote();
+  }
+  function callViewer(peerId) {
+    if (!S.localStream || !S.peer) return;
+    closeOutgoing(peerId);
+    var call = S.peer.call(peerId, S.localStream, {
+      metadata: { sharerName: S.myName },
+      sdpTransform: sdpTransform,
+    });
+    if (!call) return;
+    S.outgoingCalls.set(peerId, call);
+    preferCodec(call);
+    call.on('close', function () {
+      if (S.outgoingCalls.get(peerId) === call) S.outgoingCalls.delete(peerId);
+    });
+    call.on('error', function (err) { console.warn('call error', peerId, err); });
+    // Sender parameters can only be set once the PC exists; retry briefly.
+    setTimeout(applyQuality, 300); setTimeout(applyQuality, 1200);
+  }
+  function closeOutgoing(peerId) {
+    var call = S.outgoingCalls.get(peerId);
+    if (call) { try { call.close(); } catch (e) {} S.outgoingCalls.delete(peerId); }
+  }
+  function preferCodec(call) {
+    // Best effort on top of SDP reordering: setCodecPreferences where
+    // the browser exposes it and negotiation has not finished.
+    try {
+      var pc = call.peerConnection;
+      if (!pc || settings.codec === 'auto') return;
+      var caps = window.RTCRtpSender && RTCRtpSender.getCapabilities
+        ? RTCRtpSender.getCapabilities('video') : null;
+      if (!caps) return;
+      var want = settings.codec.toUpperCase();
+      var sorted = caps.codecs.slice().sort(function (a, b) {
+        var am = a.mimeType.toUpperCase().indexOf(want) >= 0 ? 0 : 1;
+        var bm = b.mimeType.toUpperCase().indexOf(want) >= 0 ? 0 : 1;
+        return am - bm;
+      });
+      pc.getTransceivers().forEach(function (tr) {
+        if (tr.sender && tr.sender.track && tr.sender.track.kind === 'video' && tr.setCodecPreferences) {
+          try { tr.setCodecPreferences(sorted); } catch (e) {}
+        }
+      });
+    } catch (e) { /* SDP munge already applied */ }
+  }
+  function onIncomingCall(call) {
+    // Only the current sharer should be calling us; still answer so a
+    // takeover race resolves to the newest stream.
+    call.answer(undefined, { sdpTransform: sdpTransform });
+    S.incomingCall = call;
+    call.on('stream', function (stream) {
+      if (S.incomingCall !== call) return;
+      if (S.sharerId === S.myId) return; // I took over; ignore stale incoming
+      showStream(stream, false);
+      renderRoomState();
+    });
+    call.on('close', function () {
+      if (S.incomingCall === call) {
+        S.incomingCall = null;
+        if (S.sharerId !== S.myId) clearStage();
+      }
+    });
+    call.on('error', function (err) { console.warn('incoming call error', err); });
+  }
+
+  // ---------- quality application ----------
+  function applyTrackCaps() {
+    if (!S.localStream) return;
+    var vt = S.localStream.getVideoTracks()[0];
+    if (!vt) return;
+    try { vt.contentHint = settings.hint; } catch (e) {}
+    var c = { frameRate: { max: settings.fpsCap } };
+    if (settings.resCap > 0) {
+      c.height = { max: settings.resCap };
+      c.width = { max: Math.round(settings.resCap * 16 / 9) };
+    }
+    if (vt.applyConstraints) vt.applyConstraints(c).catch(function () {});
+  }
+  function applyQuality() {
+    if (!S.localStream) return;
+    var bps = targetBps();
+    var vt = S.localStream.getVideoTracks()[0];
+    var trackH = vt && vt.getSettings ? (vt.getSettings().height || 0) : 0;
+    var scale = 1;
+    if (settings.resCap > 0 && trackH > settings.resCap) scale = trackH / settings.resCap;
+    S.outgoingCalls.forEach(function (call) {
+      var pc = call.peerConnection; if (!pc) return;
+      pc.getSenders().forEach(function (sender) {
+        if (!sender.track) return;
+        var params = sender.getParameters();
+        if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+        if (sender.track.kind === 'video') {
+          params.encodings[0].maxBitrate = bps;
+          params.encodings[0].maxFramerate = settings.fpsCap;
+          params.encodings[0].scaleResolutionDownBy = scale;
+          params.degradationPreference = settings.hint === 'motion'
+            ? 'maintain-framerate' : 'maintain-resolution';
+        } else if (sender.track.kind === 'audio') {
+          params.encodings[0].maxBitrate = settings.audioKbps * 1000;
+        }
+        sender.setParameters(params).catch(function () {});
+      });
+    });
+    updateUploadNote();
+  }
+
+  // ---------- stats ----------
+  function startStatsLoops() {
+    stopStatsLoops();
+    S.statsTimer = setInterval(collectStats, 2000);
+    S.autoTimer = setInterval(autoAdapt, 3000);
+  }
+  function stopStatsLoops() {
+    if (S.statsTimer) clearInterval(S.statsTimer);
+    if (S.autoTimer) clearInterval(S.autoTimer);
+    S.statsTimer = S.autoTimer = null;
+  }
+  function pcState(pc) {
+    if (!pc) return '—';
+    return pc.connectionState || pc.iceConnectionState || '—';
+  }
+
+  function collectStats() {
+    if (!S.joined) return;
+    // Sharer side: per-viewer outbound stats.
+    if (S.sharerId === S.myId && S.outgoingCalls.size) {
+      var perViewer = {};
+      var jobs = [];
+      S.outgoingCalls.forEach(function (call, peerId) {
+        var pc = call.peerConnection; if (!pc || !pc.getStats) return;
+        jobs.push(pc.getStats().then(function (report) {
+          var sample = { state: pcState(pc), sentBps: null, rttMs: null,
+            lossPct: null, jitterMs: null, quality: '', codec: '' };
+          var codecId = null;
+          report.forEach(function (st) {
+            if (st.type === 'outbound-rtp' && (st.kind === 'video' || st.mediaType === 'video')) {
+              var now = st.timestamp || Date.now();
+              var prev = S.lastOut.get(peerId);
+              if (prev && now > prev.ts && st.bytesSent >= prev.bytes) {
+                sample.sentBps = (st.bytesSent - prev.bytes) * 8 * 1000 / (now - prev.ts);
+              }
+              S.lastOut.set(peerId, { bytes: st.bytesSent || 0, ts: now });
+              sample.quality = st.qualityLimitationReason || '';
+              codecId = st.codecId;
+            } else if (st.type === 'remote-inbound-rtp' && (st.kind === 'video' || st.mediaType === 'video')) {
+              if (st.roundTripTime != null) sample.rttMs = st.roundTripTime * 1000;
+              if (st.fractionLost != null) sample.lossPct = st.fractionLost * 100;
+              if (st.jitter != null) sample.jitterMs = st.jitter * 1000;
+            } else if (st.type === 'candidate-pair' && st.state === 'succeeded' && st.nominated) {
+              if (sample.rttMs == null && st.currentRoundTripTime != null) {
+                sample.rttMs = st.currentRoundTripTime * 1000;
+              }
+            }
+          });
+          if (codecId) {
+            var cs = report.get ? report.get(codecId) : null;
+            if (cs && cs.mimeType) sample.codec = cs.mimeType.replace('video/', '');
+          }
+          perViewer[peerId] = sample;
+        }).catch(function () {}));
+      });
+      Promise.all(jobs).then(function () {
+        S.mySentStats = perViewer;
+        var first = Object.values(perViewer)[0];
+        if (first) {
+          $('hudStats').textContent = tr('sendingHud', { rate: fmtBitrate(first.sentBps),
+            n: S.outgoingCalls.size, target: fmtBitrate(targetBps()),
+            auto: settings.auto ? tr('autoSuffix') : '',
+            codec: first.codec ? ' · ' + first.codec : '' });
+        }
+        if (!S.isHost) sendToHost({ type: 'sharer-stats', perViewer: perViewer });
+        if (S.isHost) renderDashboard();
+      });
+    }
+    // Viewer side: inbound stats reported to the host.
+    if (S.sharerId && S.sharerId !== S.myId && S.incomingCall && S.incomingCall.peerConnection) {
+      var pc2 = S.incomingCall.peerConnection;
+      if (pc2.getStats) pc2.getStats().then(function (report) {
+        var sample = { state: pcState(pc2), recvBps: null, jitterMs: null,
+          lossPct: null, dropped: 0, freezes: 0, width: 0, height: 0, fps: 0, jitterBufferMs: null };
+        report.forEach(function (st) {
+          if (st.type === 'inbound-rtp' && (st.kind === 'video' || st.mediaType === 'video')) {
+            var now = st.timestamp || Date.now();
+            var prev = S.lastIn;
+            if (prev && now > prev.ts && st.bytesReceived >= prev.bytes) {
+              sample.recvBps = (st.bytesReceived - prev.bytes) * 8 * 1000 / (now - prev.ts);
+            }
+            S.lastIn = { bytes: st.bytesReceived || 0, ts: now };
+            sample.dropped = st.framesDropped || 0;
+            sample.freezes = st.freezeCount || 0;
+            sample.width = st.frameWidth || 0; sample.height = st.frameHeight || 0;
+            sample.fps = Math.round(st.framesPerSecond || 0);
+            if (st.jitter != null) sample.jitterMs = st.jitter * 1000;
+            var lost = st.packetsLost || 0;
+            var recv = st.packetsReceived || 0;
+            if (recv + lost > 0) sample.lossPct = lost * 100 / (recv + lost);
+            if (st.jitterBufferDelay != null && st.jitterBufferEmittedCount) {
+              sample.jitterBufferMs = st.jitterBufferDelay * 1000 / st.jitterBufferEmittedCount;
+            }
+          }
+        });
+        $('hudStats').textContent = tr('receivingHud', { rate: fmtBitrate(sample.recvBps),
+          res: sample.width ? ' · ' + sample.width + '×' + sample.height + '@' + sample.fps : '' });
+        if (S.isHost) {
+          S.viewerReports.set(S.myId, Object.assign({ at: Date.now() }, sample));
+          renderDashboard();
+        } else {
+          sendToHost({ type: 'viewer-stats', stats: sample });
+        }
+      }).catch(function () {});
+    }
+  }
+
+  function autoAdapt() {
+    if (!settings.auto || S.sharerId !== S.myId || !S.outgoingCalls.size) return;
+    var worst = null;
+    Object.values(S.mySentStats).forEach(function (s) {
+      var score = (s.lossPct || 0) * 10 + (s.rttMs || 0) / 50;
+      if (!worst || score > worst.score) worst = { lossPct: s.lossPct, rttMs: s.rttMs, score: score };
+    });
+    var next = nextAutoBitrate(S.autoBps, worst, ceilingBps());
+    if (Math.abs(next - S.autoBps) / S.autoBps > 0.04) {
+      S.autoBps = next;
+      applyQuality();
+    }
+  }
+
+  function stateClass(state, lossPct, rttMs) {
+    if (state === 'connected' || state === 'completed') {
+      if ((lossPct || 0) > 5 || (rttMs || 0) > 400) return 'state-warn';
+      return 'state-ok';
+    }
+    if (state === 'connecting' || state === 'checking' || state === 'new') return 'state-warn';
+    return 'state-bad';
+  }
+  function num(v, suffix, digits) {
+    return v == null || !isFinite(v) ? '—' : v.toFixed(digits == null ? 0 : digits) + (suffix || '');
+  }
+  function renderDashboard() {
+    if (!S.isHost) return;
+    var body = $('dashboardBody'); if (!body) return;
+    var sent = S.sharerId === S.myId ? S.mySentStats
+      : (S.sharerReport && S.sharerReport.from === S.sharerId ? S.sharerReport.perViewer : {});
+    var rows = [];
+    S.members.forEach(function (m) {
+      if (m.id === S.sharerId) return; // dashboard rows are the receivers
+      var s = sent[m.id] || {};
+      var r = S.viewerReports.get(m.id) || {};
+      var state = s.state || r.state || (S.sharerId ? 'waiting' : '—');
+      var loss = s.lossPct != null ? s.lossPct : r.lossPct;
+      var jitter = s.jitterMs != null ? s.jitterMs : r.jitterMs;
+      var stutter = r.freezes ? tr('droppedFreezes', { d: r.dropped || 0, f: r.freezes }) : tr('droppedOnly', { d: r.dropped || 0 });
+      rows.push('<tr><td>' + esc(m.name) + (m.id === S.myId ? ' (' + tr('you') + ')' : '') + '</td>' +
+        '<td class="' + stateClass(state, loss, s.rttMs) + '">' + esc(state) + '</td>' +
+        '<td>' + fmtBitrate(s.sentBps) + '</td>' +
+        '<td>' + num(s.rttMs, ' ms') + '</td>' +
+        '<td>' + num(loss, '%', 1) + '</td>' +
+        '<td>' + num(jitter, ' ms') + '</td>' +
+        '<td>' + (S.sharerId ? stutter : '—') + '</td>' +
+        '<td>' + (r.width ? r.width + '×' + r.height + '@' + r.fps : '—') + '</td></tr>');
+    });
+    var totalSent = Object.values(sent).reduce(function (a, s) { return a + (s.sentBps || 0); }, 0);
+    body.innerHTML =
+      '<p class="hint">' + esc(tr('dashSharer')) + ' <strong>' + esc(S.sharerId ? S.sharerName : tr('dashNobody')) + '</strong>' +
+      (S.sharerId ? esc(tr('dashTotalSent', { rate: fmtBitrate(totalSent) })) : '') +
+      esc(tr('dashViewers', { n: Math.max(0, S.members.size - 1), max: MAX_VIEWERS })) +
+      ' · ' + esc(tr(S.pause.contentType === 'game' ? 'dashGame' : 'dashVideo')) +
+      (S.pause.paused ? esc(tr('dashPaused', { name: S.pause.byName, votes: (S.pause.votes || []).length, needed: majorityNeeded() })) : '') + '</p>' +
+      (rows.length
+        ? '<table class="dash"><thead><tr><th>' + esc(tr('colViewer')) + '</th><th>' + esc(tr('colState')) + '</th><th>' + esc(tr('colSent')) + '</th><th>' + esc(tr('colRtt')) + '</th>' +
+          '<th>' + esc(tr('colLoss')) + '</th><th>' + esc(tr('colJitter')) + '</th><th>' + esc(tr('colDropped')) + '</th><th>' + esc(tr('colReceiving')) + '</th></tr></thead>' +
+          '<tbody>' + rows.join('') + '</tbody></table>'
+        : '<p class="hint">' + esc(tr('dashNoViewers')) + '</p>');
+  }
+
+  // ---------- leave / teardown ----------
+  function teardownPeer() {
+    stopStatsLoops();
+    if (S.peer) { try { S.peer.destroy(); } catch (e) {} S.peer = null; }
+    S.joined = false;
+  }
+  function leaveRoom(silent) {
+    S.leaving = true;
+    try {
+      if (S.isHost) broadcast({ type: 'sharer', sharerId: '', sharerName: '' });
+      else sendToHost({ type: 'leave' });
+    } catch (e) {}
+    stopLocalSharing(false);
+    if (S.incomingCall) { try { S.incomingCall.close(); } catch (e) {} S.incomingCall = null; }
+    teardownPeer();
+    S.members.clear(); S.viewerConns.clear(); S.viewerReports.clear();
+    S.hostConn = null; S.sharerId = ''; S.sharerName = ''; S.myId = '';
+    S.pause = { paused: false, byId: '', byName: '', at: 0, votes: [], contentType: 'video', enabled: true, latencyMs: 300, sourceConfirmed: false, confirmedGoBackSec: 0 };
+    S.pauseVotes.clear();
+    if (S.pauseTick) { clearInterval(S.pauseTick); S.pauseTick = null; }
+    $('pauseOverlay').hidden = true; $('freezeCanvas').hidden = true; $('missedMarker').hidden = true;
+    $('room').hidden = true;
+    $('landing').hidden = false;
+    $('chatLog').innerHTML = '';
+    $('stageVideo').srcObject = null;
+    if (!silent) toast(tr('leftRoom'));
+    S.leaving = false;
+  }
+
+  // ---------- init ----------
+  initSettingsUi();
+  initLanding();
+  initRoomUi();
+  applyI18n();
+  window.addEventListener('beforeunload', function () {
+    try { if (!S.isHost) sendToHost({ type: 'leave' }); } catch (e) {}
+  });
+})();
+
+</script>
+</body>
+</html>
