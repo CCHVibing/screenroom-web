@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ScreenRoom</title>
-<!-- ScreenRoom 1.1.3 standalone: open in any modern browser to host or join. PeerJS loads from CDN; everything else is in this file. -->
+<!-- ScreenRoom 1.1.4 standalone: open in any modern browser to host or join. PeerJS loads from CDN; everything else is in this file. -->
 <style>
 *{box-sizing:border-box}
 :root{--radius:14px;--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -373,7 +373,7 @@ table.dash th{color:var(--muted);font-weight:600}
           <label class="check"><input type="checkbox" id="flashCheck"> <span data-i18n="joinFlash">Flash taskbar/title when someone joins or leaves</span></label>
           <label class="check"><input type="checkbox" id="pauseChimeCheck"> <span data-i18n="pauseChime">Soft chime when a viewer pauses (alerts you outside the ScreenRoom window)</span></label>
           <label><span data-i18n="inviteBase">Invite link page</span>
-            <input id="inviteBaseInput" type="url" inputmode="url" spellcheck="false" placeholder="https://cchvibing.github.io/screenroom-web/"></label>
+            <input id="inviteBaseInput" type="url" inputmode="url" spellcheck="false" placeholder="https://screen-room.pages.dev/"></label>
           <p class="hint" data-i18n="inviteBaseHint">The copy button builds invite links from this page. Change it if you host the browser version somewhere else (your own domain, Cloudflare Pages, Netlify…).</p>
           <p class="hint" data-i18n="settingsSaved">Theme, language and quality settings are saved on this device.</p>
         </section>
@@ -517,7 +517,7 @@ table.dash th{color:var(--muted);font-weight:600}
   var DEFAULTS = { theme: 'cinema', name: '', auto: true, bitrateMbps: 20, resCap: 0,
     fpsCap: 60, codec: 'auto', hint: 'detail', audioKbps: 256, audioOn: true, volume: 100, lang: 'en',
     pill: true, flash: true, focusLow: true, pauseChime: true,
-    inviteBase: 'https://cchvibing.github.io/screenroom-web/' };
+    inviteBase: 'https://screen-room.pages.dev/' };
   var settings = Object.assign({}, DEFAULTS);
   try { Object.assign(settings, JSON.parse(localStorage.getItem('screenroom-settings-v1') || '{}')); } catch (e) {}
   function saveSettings() {
