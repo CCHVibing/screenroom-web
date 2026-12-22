@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ScreenRoom</title>
-<!-- ScreenRoom 1.1.5 standalone: open in any modern browser to host or join. PeerJS loads from CDN; everything else is in this file. -->
+<!-- ScreenRoom 1.1.6 standalone: open in any modern browser to host or join. PeerJS loads from CDN; everything else is in this file. -->
 <style>
 *{box-sizing:border-box}
 :root{--radius:14px;--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -495,10 +495,11 @@ table.dash th{color:var(--muted);font-weight:600}
     if (!worst) return clamp(Math.round(currentBps * 1.15), floor, ceilingBps);
     var loss = worst.lossPct || 0;
     var rtt = worst.rttMs || 0;
-    if (loss > 8 || rtt > 600) next = currentBps * 0.6;
-    else if (loss > 3 || rtt > 350) next = currentBps * 0.8;
-    else if (loss < 1 && rtt < 180) next = currentBps * 1.2;
-    else if (loss < 2 && rtt < 260) next = currentBps * 1.08;
+    var jitter = worst.jitterMs || 0;
+    if (loss > 5 || rtt > 400 || jitter > 80) next = currentBps * 0.65;
+    else if (loss > 2 || rtt > 250 || jitter > 50) next = currentBps * 0.8;
+    else if (loss < 0.5 && rtt < 150 && jitter < 30) next = currentBps * 1.12;
+    else if (loss < 1 && rtt < 200) next = currentBps * 1.05;
     return clamp(Math.round(next), floor, ceilingBps);
   }
 
@@ -514,14 +515,24 @@ table.dash th{color:var(--muted);font-weight:600}
     ['plum', 'Plum Noir', '#22112f'], ['paper', 'Paper Light', '#f4f4f2'],
     ['slate', 'Slate Mono', '#1d2227'],
   ];
-  var DEFAULTS = { theme: 'cinema', name: '', auto: true, bitrateMbps: 20, resCap: 0,
-    fpsCap: 60, codec: 'auto', hint: 'detail', audioKbps: 256, audioOn: true, volume: 100, lang: 'en',
+  var DEFAULTS = { theme: 'cinema', name: '', auto: true, bitrateMbps: 12, resCap: 1080,
+    fpsCap: 60, codec: 'H264', hint: 'motion', audioKbps: 192, audioOn: true, volume: 100, lang: 'en', v: 2,
     pill: true, flash: true, focusLow: true, pauseChime: true,
     inviteBase: 'https://screen-room.pages.dev/' };
   var settings = Object.assign({}, DEFAULTS);
   try { Object.assign(settings, JSON.parse(localStorage.getItem('screenroom-settings-v1') || '{}')); } catch (e) {}
   function saveSettings() {
     try { localStorage.setItem('screenroom-settings-v1', JSON.stringify(settings)); } catch (e) {}
+  }
+  if (!settings.v) {
+    // v1.1.6 perf migration: old defaults (VP8 software encode via
+    // 'auto', maintain-resolution, 20 Mb/s per viewer, uncapped res)
+    // caused lag/stutter vs Discord. Move to H.264 hardware encode,
+    // maintain-framerate, 1080p cap, 12 Mb/s total ceiling.
+    settings.codec = 'H264'; settings.hint = 'motion';
+    if (!settings.resCap) settings.resCap = 1080;
+    if (settings.bitrateMbps >= 20) settings.bitrateMbps = 12;
+    settings.v = 2; saveSettings();
   }
 
   var $ = function (id) { return document.getElementById(id); };
@@ -929,7 +940,7 @@ table.dash th{color:var(--muted);font-weight:600}
     viewerReports: new Map(),    // host: peerId -> latest viewer report
     sharerReport: null,          // host: latest {from, perViewer:{}}
     mySentStats: {},             // sharer: peerId -> sample
-    autoBps: 12000000,
+    autoBps: 8000000,
     statsTimer: null, autoTimer: null,
     // pause sync (host is authoritative; viewers hold a snapshot)
     pause: { paused: false, byId: '', byName: '', at: 0, votes: [],
@@ -3055,7 +3066,7 @@ table.dash th{color:var(--muted);font-weight:600}
 
   // ---------- media mesh (sharer -> everyone) ----------
   function beginCallingEveryone() {
-    S.autoBps = Math.min(12000000, ceilingBps());
+    S.autoBps = Math.min(8000000, ceilingBps()); S.autoBpsByPeer.clear();
     S.members.forEach(function (m) {
       if (m.id !== S.myId) callViewer(m.id);
     });
@@ -3112,6 +3123,12 @@ table.dash th{color:var(--muted);font-weight:600}
     S.incomingCalls.set(peerId, call);
     S.incomingCall = call;
     call.on('stream', function (stream) {
+      // Low-latency playout: don't let the jitter buffer add seconds.
+      try {
+        call.peerConnection.getReceivers().forEach(function (r) {
+          if ('jitterBufferTarget' in r) r.jitterBufferTarget = 75;
+        });
+      } catch (e) {}
       if (S.incomingCalls.get(peerId) !== call) return;
       if (S.mode !== 'hostless' && S.sharerId === S.myId) return;
       S.streams.set(peerId, stream);
@@ -3184,7 +3201,8 @@ table.dash th{color:var(--muted);font-weight:600}
       var bps, targetH, fps;
       if (preset.key === 'auto') {
         // Per-viewer auto: this viewer's own adapted bitrate.
-        bps = Math.min(S.autoBpsByPeer.get(peerId) || S.autoBps, ceilingBps());
+        bps = Math.min(S.autoBpsByPeer.get(peerId) || S.autoBps,
+          Math.round(ceilingBps() / Math.max(1, S.outgoingCalls.size)));
         targetH = settings.resCap; fps = settings.fpsCap;
       } else if (preset.key === 'source') {
         // Source: original quality up to 50 Mb/s, but never below the
@@ -3206,6 +3224,8 @@ table.dash th{color:var(--muted);font-weight:600}
           params.encodings[0].maxBitrate = Math.max(1000, bps);
           params.encodings[0].maxFramerate = fps || settings.fpsCap;
           params.encodings[0].scaleResolutionDownBy = scale;
+          params.encodings[0].priority = 'high';
+          params.encodings[0].networkPriority = 'high';
           params.degradationPreference = settings.hint === 'motion'
             ? 'maintain-framerate' : 'maintain-resolution';
         } else if (sender.track.kind === 'audio') {
@@ -3221,8 +3241,8 @@ table.dash th{color:var(--muted);font-weight:600}
   // ---------- stats ----------
   function startStatsLoops() {
     stopStatsLoops();
-    S.statsTimer = setInterval(collectStats, 2000);
-    S.autoTimer = setInterval(autoAdapt, 3000);
+    S.statsTimer = setInterval(collectStats, 1000);
+    S.autoTimer = setInterval(autoAdapt, 1500);
   }
   function stopStatsLoops() {
     if (S.statsTimer) clearInterval(S.statsTimer);
@@ -3339,7 +3359,8 @@ table.dash th{color:var(--muted);font-weight:600}
     Object.keys(S.mySentStats).forEach(function (peerId) {
       var sample = S.mySentStats[peerId];
       var cur = S.autoBpsByPeer.get(peerId) || S.autoBps;
-      var next = nextAutoBitrate(cur, sample, ceilingBps());
+      var next = nextAutoBitrate(cur, sample,
+        Math.round(ceilingBps() / Math.max(1, S.outgoingCalls.size)));
       if (Math.abs(next - cur) / cur > 0.04) {
         S.autoBpsByPeer.set(peerId, next);
         changed = true;
