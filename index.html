@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ScreenRoom</title>
-<!-- ScreenRoom 1.1.6 standalone: open in any modern browser to host or join. PeerJS loads from CDN; everything else is in this file. -->
+<!-- ScreenRoom 1.1.5 standalone: open in any modern browser to host or join. PeerJS loads from CDN; everything else is in this file. -->
 <style>
 *{box-sizing:border-box}
 :root{--radius:14px;--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -375,10 +375,6 @@ table.dash th{color:var(--muted);font-weight:600}
           <label><span data-i18n="inviteBase">Invite link page</span>
             <input id="inviteBaseInput" type="url" inputmode="url" spellcheck="false" placeholder="https://screen-room.pages.dev/"></label>
           <p class="hint" data-i18n="inviteBaseHint">The copy button builds invite links from this page. Change it if you host the browser version somewhere else (your own domain, Cloudflare Pages, Netlify…).</p>
-          <label class="check"><input type="checkbox" id="discordCheck"> <span data-i18n="discordStatus">Show in Discord status with a Join button (desktop app)</span></label>
-          <label><span data-i18n="discordClientId">Discord Application client ID</span>
-            <input id="discordClientIdInput" type="text" inputmode="numeric" spellcheck="false" placeholder="123456789012345678"></label>
-          <p class="hint" data-i18n="discordHint">One-time setup: discord.com/developers → New Application named “ScreenRoom” → copy its Application ID here. While you're in a room, your Discord profile shows the room with a Join button (anyone who can see your profile can click it; room password still applies).</p>
           <p class="hint" data-i18n="settingsSaved">Theme, language and quality settings are saved on this device.</p>
         </section>
 
@@ -521,8 +517,7 @@ table.dash th{color:var(--muted);font-weight:600}
   var DEFAULTS = { theme: 'cinema', name: '', auto: true, bitrateMbps: 20, resCap: 0,
     fpsCap: 60, codec: 'auto', hint: 'detail', audioKbps: 256, audioOn: true, volume: 100, lang: 'en',
     pill: true, flash: true, focusLow: true, pauseChime: true,
-    inviteBase: 'https://screen-room.pages.dev/',
-    discord: true, discordClientId: '' };
+    inviteBase: 'https://screen-room.pages.dev/' };
   var settings = Object.assign({}, DEFAULTS);
   try { Object.assign(settings, JSON.parse(localStorage.getItem('screenroom-settings-v1') || '{}')); } catch (e) {}
   function saveSettings() {
@@ -620,9 +615,6 @@ table.dash th{color:var(--muted);font-weight:600}
       tagSharing: 'sharing', tagHost: 'host', tagViewer: 'viewer', kickTitle: 'Remove {name} from the room',
       inviteCopied: 'Invite copied: {text}', copiedShort: '✓ Copied',
       inviteBase: 'Invite link page',
-      discordStatus: 'Show in Discord status with a Join button (desktop app)',
-      discordClientId: 'Discord Application client ID',
-      discordHint: 'One-time setup: discord.com/developers → New Application named “ScreenRoom” → copy its Application ID here. While you are in a room, your Discord profile shows the room with a Join button (anyone who can see your profile can click it; room password still applies).',
       inviteBaseHint: 'The copy button builds invite links from this page. Change it if you host the browser version somewhere else (your own domain, Cloudflare Pages, Netlify…).', reactTitle: 'React {emoji}',
       pauseBtn: '⏸ Pause', pauseOffGame: '⏸ Pause (off in Game)', pauseDisabledHost: '⏸ Pause (disabled by host)',
       voteBtnCount: '▶ Vote to unpause ({votes}/{needed})',
@@ -776,9 +768,6 @@ table.dash th{color:var(--muted);font-weight:600}
       tagSharing: '分享中', tagHost: '房主', tagViewer: '觀眾', kickTitle: '將 {name} 移出房間',
       inviteCopied: '邀請已複製：{text}', copiedShort: '✓ 已複製',
       inviteBase: '邀請連結頁面',
-      discordStatus: '在 Discord 狀態顯示房間及加入按鈕（桌面程式）',
-      discordClientId: 'Discord Application client ID',
-      discordHint: '一次性設定：discord.com/developers → New Application，命名為「ScreenRoom」→ 把 Application ID 貼到這裡。你在房間時，Discord 個人檔案會顯示房間及加入按鈕（任何看得到你檔案的人都可以按；房間密碼仍然有效）。',
       inviteBaseHint: '複製按鈕會用這個頁面組成邀請連結。如果你把瀏覽器版本放在其他地方（自己的網域、Cloudflare Pages、Netlify…），在這裡更改。', reactTitle: '反應 {emoji}',
       pauseBtn: '⏸ 暫停', pauseOffGame: '⏸ 暫停（遊戲模式已停用）', pauseDisabledHost: '⏸ 暫停（房主已停用）',
       voteBtnCount: '▶ 投票取消暫停（{votes}/{needed}）',
@@ -1405,17 +1394,6 @@ table.dash th{color:var(--muted);font-weight:600}
     $('inviteBaseInput').value = settings.inviteBase || '';
     $('inviteBaseInput').addEventListener('change', function () {
       settings.inviteBase = $('inviteBaseInput').value.trim(); saveSettings();
-      updateDiscordPresence();
-    });
-    $('discordCheck').checked = settings.discord !== false;
-    $('discordCheck').addEventListener('change', function () {
-      settings.discord = $('discordCheck').checked; saveSettings();
-      updateDiscordPresence();
-    });
-    $('discordClientIdInput').value = settings.discordClientId || '';
-    $('discordClientIdInput').addEventListener('change', function () {
-      settings.discordClientId = $('discordClientIdInput').value.trim(); saveSettings();
-      updateDiscordPresence();
     });
     syncQualityLabels();
 
@@ -2543,36 +2521,9 @@ table.dash th{color:var(--muted);font-weight:600}
     if (S.isHost) $('dashboardPanel').hidden = false;
     renderRoomTitle();
     renderRoomState(); renderMembers(); renderDashboard(); renderPause(); renderTiles();
-    updateDiscordPresence();
     if (S.pause.paused) freezeStage();
     startStatsLoops();
     updateSharingIndicator();
-  }
-  /* Discord Rich Presence (desktop app only): profile shows the room
-     with a Join button opening the browser invite link. */
-  var discordSince = 0, discordLastJson = '';
-  function updateDiscordPresence() {
-    if (!isElectron || !window.screenRoomDesktop.setDiscordActivity) return;
-    var activity = null;
-    if (settings.discord !== false && settings.discordClientId && S.joined && S.code) {
-      if (!discordSince) discordSince = Date.now();
-      var base = (settings.inviteBase || 'https://screen-room.pages.dev/').trim();
-      var invite = base.replace(/[?#].*$/, '') + '?room=' + S.code;
-      var sharing = S.sharerId && S.sharerId === S.myId;
-      activity = {
-        details: (displayRoomName() || 'Watch party') + ' · Room ' + S.code,
-        state: sharing ? 'Sharing their screen' :
-          (S.sharerId ? 'Watching ' + S.sharerName + "'s screen" : 'In a watch-party room'),
-        timestamps: { start: discordSince },
-        party: { id: 'screenroom-' + S.code,
-                 size: [Math.max(1, S.members.size), MAX_VIEWERS] },
-        buttons: [{ label: 'Join room', url: invite }],
-      };
-    } else discordSince = 0;
-    var json = JSON.stringify(activity);
-    if (json === discordLastJson) return;
-    discordLastJson = json;
-    window.screenRoomDesktop.setDiscordActivity(settings.discordClientId || '', activity);
   }
   function renderRoomState() {
     var iShare = !!S.localStream && S.sharers.has(S.myId);
@@ -2597,7 +2548,6 @@ table.dash th{color:var(--muted);font-weight:600}
     renderMembers(); updateUploadNote(); renderPause(); updateSharingIndicator();
     renderResumeSharePrompt();
     saveActiveSession();
-    updateDiscordPresence();
   }
   function renderMembers() {
     var wrap = $('members'); wrap.innerHTML = '';
@@ -3457,7 +3407,6 @@ table.dash th{color:var(--muted);font-weight:600}
     if (S.peer) { try { S.peer.destroy(); } catch (e) {} S.peer = null; }
     S.joined = false; S.connecting = false;
     clearActiveSession(); // terminal failure/leave: don't auto-rejoin a dead room
-    updateDiscordPresence();
     updateSharingIndicator();
   }
   function leaveRoom(silent) {
